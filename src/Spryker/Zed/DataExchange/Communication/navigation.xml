@@ -4,6 +4,7 @@
         <import-export>
             <pages>
                 <import>
+                    <bundle>data-exchange</bundle>
                     <pages>
                         <import-job-create>
                             <label>Create Import Job</label>
@@ -21,6 +22,24 @@
                             <action>upload</action>
                             <visible>0</visible>
                         </import-job-upload>
+                        <import-job-runs>
+                            <label>Import Runs</label>
+                            <title>Import Runs</title>
+                            <bundle>data-exchange</bundle>
+                            <controller>run</controller>
+                            <action>index</action>
+                            <visible>0</visible>
+                            <pages>
+                                <import-job-run-create>
+                                    <label>Create Run</label>
+                                    <title>Create Run</title>
+                                    <bundle>data-exchange</bundle>
+                                    <controller>run</controller>
+                                    <action>create</action>
+                                    <visible>0</visible>
+                                </import-job-run-create>
+                            </pages>
+                        </import-job-runs>
                     </pages>
                 </import>
                 <export>
