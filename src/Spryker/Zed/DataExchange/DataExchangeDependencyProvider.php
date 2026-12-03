@@ -114,6 +114,8 @@ class DataExchangeDependencyProvider extends AbstractBundleDependencyProvider
     }
 
     /**
+     * @api
+     *
      * @return array<\Spryker\Zed\DataExchangeExtension\Dependency\Plugin\ImportSchemaPluginInterface>
      */
     protected function getImportSchemaPlugins(): array
@@ -131,6 +133,8 @@ class DataExchangeDependencyProvider extends AbstractBundleDependencyProvider
     }
 
     /**
+     * @api
+     *
      * @return array<\Spryker\Zed\DataExchangeExtension\Dependency\Plugin\ExportSchemaPluginInterface>
      */
     protected function getExportSchemaPlugins(): array
@@ -148,6 +152,8 @@ class DataExchangeDependencyProvider extends AbstractBundleDependencyProvider
     }
 
     /**
+     * @api
+     *
      * @return array<\Spryker\Zed\DataExchangeExtension\Dependency\Plugin\ImportPreProcessorPluginInterface>
      */
     protected function getImportPreProcessorPlugins(): array
@@ -165,6 +171,8 @@ class DataExchangeDependencyProvider extends AbstractBundleDependencyProvider
     }
 
     /**
+     * @api
+     *
      * @return array<\Spryker\Zed\DataExchangeExtension\Dependency\Plugin\ImportPostProcessorPluginInterface>
      */
     protected function getImportPostProcessorPlugins(): array
