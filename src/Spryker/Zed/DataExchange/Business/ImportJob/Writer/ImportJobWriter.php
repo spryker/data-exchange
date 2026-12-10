@@ -9,9 +9,10 @@ declare(strict_types=1);
 
 namespace Spryker\Zed\DataExchange\Business\ImportJob\Writer;
 
-use Generated\Shared\Transfer\ErrorTransfer;
 use Generated\Shared\Transfer\ImportJobCollectionRequestTransfer;
 use Generated\Shared\Transfer\ImportJobCollectionResponseTransfer;
+use Generated\Shared\Transfer\ImportJobTransfer;
+use Spryker\Zed\DataExchange\Business\ImportJob\Validator\ImportJobValidatorInterface;
 use Spryker\Zed\DataExchange\Business\SchemaPlugin\SchemaPluginResolverInterface;
 use Spryker\Zed\DataExchange\Persistence\DataExchangeEntityManagerInterface;
 
@@ -20,39 +21,75 @@ class ImportJobWriter implements ImportJobWriterInterface
     public function __construct(
         protected DataExchangeEntityManagerInterface $entityManager,
         protected SchemaPluginResolverInterface $schemaPluginResolver,
+        protected ImportJobValidatorInterface $importJobValidator,
     ) {
     }
 
     public function createImportJobCollection(ImportJobCollectionRequestTransfer $collectionRequestTransfer): ImportJobCollectionResponseTransfer
     {
-        $response = new ImportJobCollectionResponseTransfer();
+        $importJobCollectionResponseTransfer = new ImportJobCollectionResponseTransfer();
+        $requestedReferences = [];
 
         foreach ($collectionRequestTransfer->getImportJobs() as $importJobTransfer) {
-            if (!$importJobTransfer->getReference()) {
-                $importJobTransfer->setReference($this->generateReference($importJobTransfer->getNameOrFail()));
-            }
+            $importJobTransfer = $this->expandImportJob($importJobTransfer);
+            $errorTransfers = $this->importJobValidator->validate(
+                $importJobTransfer,
+                $requestedReferences,
+                (bool)$collectionRequestTransfer->getIsMissingRequiredConfigurationAllowed(),
+            );
+            $requestedReferences[] = $importJobTransfer->getReferenceOrFail();
 
-            if (!$importJobTransfer->getDefinition()) {
-                $definition = $this->resolveDefinitionByType($importJobTransfer->getTypeOrFail());
-
-                if ($definition === []) {
-                    $response->addError(
-                        (new ErrorTransfer())->setMessage(
-                            sprintf('No schema found for job type "%s".', $importJobTransfer->getType()),
-                        ),
-                    );
-
-                    continue;
+            if ($errorTransfers !== []) {
+                foreach ($errorTransfers as $errorTransfer) {
+                    $importJobCollectionResponseTransfer->addError($errorTransfer);
                 }
 
-                $importJobTransfer->setDefinition($definition);
+                continue;
             }
 
-            $persistedJob = $this->entityManager->createImportJob($importJobTransfer);
-            $response->addImportJob($persistedJob);
+            $importJobCollectionResponseTransfer->addImportJob($this->entityManager->createImportJob($importJobTransfer));
         }
 
-        return $response;
+        return $importJobCollectionResponseTransfer;
+    }
+
+    protected function expandImportJob(ImportJobTransfer $importJobTransfer): ImportJobTransfer
+    {
+        if (!$importJobTransfer->getReference()) {
+            $importJobTransfer->setReference($this->generateReference($importJobTransfer->getNameOrFail()));
+        }
+
+        if (!$importJobTransfer->getDefinition()) {
+            $importJobTransfer->setDefinition($this->resolveDefinitionByType($importJobTransfer->getTypeOrFail()));
+        }
+
+        return $importJobTransfer->setConfiguration($this->removeEmptyConfigurationValues($importJobTransfer->getConfiguration()));
+    }
+
+    /**
+     * @param array<string, mixed> $importJobConfiguration
+     *
+     * @return array<string, mixed>
+     */
+    protected function removeEmptyConfigurationValues(array $importJobConfiguration): array
+    {
+        foreach ($importJobConfiguration as $stepKey => $stepConfiguration) {
+            if (is_array($stepConfiguration)) {
+                $stepConfiguration = array_filter($stepConfiguration, $this->isConfigurationValueSet(...));
+                $importJobConfiguration[$stepKey] = $stepConfiguration;
+            }
+
+            if (!$this->isConfigurationValueSet($stepConfiguration) || $stepConfiguration === []) {
+                unset($importJobConfiguration[$stepKey]);
+            }
+        }
+
+        return $importJobConfiguration;
+    }
+
+    protected function isConfigurationValueSet(mixed $configurationValue): bool
+    {
+        return $configurationValue !== null && $configurationValue !== '';
     }
 
     protected function generateReference(string $name): string

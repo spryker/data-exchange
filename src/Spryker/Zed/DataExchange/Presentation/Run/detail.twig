@@ -6,7 +6,7 @@
 {% block section_title widget_title %}
 
 {% block action %}
-    {{ backActionButton(url('/data-exchange/run/index', {idImportJob: jobRun.fkImportJob}), 'Back to Runs' | trans) }}
+    {{ backActionButton(url('/data-exchange/job/view', {idImportJob: jobRun.fkImportJob}), 'Back to Job' | trans) }}
 {% endblock %}
 
 {% block content %}
@@ -46,14 +46,59 @@
                     <td>{{ jobRun.createdAt }}</td>
                 </tr>
                 {% if jobRun.fileInfo %}
-                    <tr>
+                    {% set originalFileName = jobRun.fileInfo.originalFileName %}
+                    <tr data-qa="import-job-run-original-file">
                         <th>{{ 'Original File' | trans }}</th>
-                        <td>{{ jobRun.fileInfo.originalFileName }}</td>
+                        <td>
+                            {% if isOriginalFileAvailable %}
+                                {% set downloadHint = 'Download %name%' | trans({'%name%': originalFileName}) %}
+                                <a href="{{ url('/data-exchange/run/download-file', {idImportJobRun: jobRun.idImportJobRun}) }}"
+                                   aria-label="{{ downloadHint | e('html_attr') }}"
+                                   data-bs-toggle="tooltip"
+                                   data-bs-placement="top"
+                                   data-bs-title="{{ downloadHint | e('html_attr') }}"
+                                   data-qa="import-job-run-original-file-download">
+                                    {{- originalFileName -}}
+                                    <span class="material-symbols-outlined align-middle ms-1" aria-hidden="true">download</span>
+                                </a>
+                            {% else %}
+                                <span class="text-body-secondary" data-qa="import-job-run-original-file-name">{{ originalFileName }}</span>
+                                {% if isOriginalFileDeleted %}
+                                    {% include '@DataExchange/_partials/info-tooltip.twig' with {
+                                        hint: 'This file is no longer available. It was deleted after the retention period.' | trans,
+                                        qa: 'import-job-run-original-file-deleted-hint'
+                                    } only %}
+                                {% endif %}
+                            {% endif %}
+                        </td>
                     </tr>
                 {% endif %}
             </table>
         {% endblock %}
     {% endembed %}
+
+    {% if jobConfigurations is not empty %}
+        {% embed '@Gui/Partials/widget.twig' with { widget_title: 'Job Configuration' | trans } %}
+            {% block widget_content %}
+                <table class="table">
+                    {% for jobConfiguration in jobConfigurations %}
+                        <tr>
+                            <th>
+                                {% if jobConfiguration.stepName %}
+                                    {{ jobConfiguration.stepName | trans }}: {{ jobConfiguration.configurationName | trans }}
+                                {% else %}
+                                    {{ jobConfiguration.configurationName | trans }}
+                                {% endif %}
+                            </th>
+                            <td>
+                                {% include '@DataExchange/_partials/job-configuration-value.twig' with { jobConfiguration: jobConfiguration } only %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </table>
+            {% endblock %}
+        {% endembed %}
+    {% endif %}
 
     {% if errorCount > 0 %}
         {% embed '@Gui/Partials/widget.twig' with { widget_title: 'Import Errors' | trans ~ ' (' ~ errorCount ~ ')' } %}

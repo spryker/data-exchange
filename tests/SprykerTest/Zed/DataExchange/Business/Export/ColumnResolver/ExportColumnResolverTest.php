@@ -10,7 +10,6 @@ declare(strict_types=1);
 namespace SprykerTest\Zed\DataExchange\Business\Export\ColumnResolver;
 
 use Codeception\Test\Unit;
-use Generated\Shared\Transfer\ImportJobTransfer;
 use Spryker\Zed\DataExchange\Business\Export\ColumnResolver\ExportColumnResolver;
 
 /**
@@ -30,14 +29,14 @@ class ExportColumnResolverTest extends Unit
     public function testExpandsPlaceholdersIntoTheCartesianProductOfTheirValuesInSchemaOrder(): void
     {
         // Arrange
-        $importJobTransfer = (new ImportJobTransfer())->setDefinition([
+        $schema = [
             ['property_name_in_file' => 'sku', 'system_property_name' => 'sku'],
             ['property_name_in_file' => 'price.{store}.{currency}', 'system_property_name' => 'price.{store}.{currency}'],
             ['property_name_in_file' => 'name.{locale}', 'system_property_name' => 'name.{locale}'],
-        ]);
+        ];
 
         // Act
-        $columns = (new ExportColumnResolver())->resolveColumnHeaders($importJobTransfer, [
+        $columns = (new ExportColumnResolver())->resolveColumnHeaders($schema, [
             'store' => ['DE', 'AT'],
             'currency' => ['EUR', 'CHF'],
             'locale' => ['de_DE'],
@@ -53,13 +52,13 @@ class ExportColumnResolverTest extends Unit
     public function testDropsAColumnPatternWhenOneOfItsPlaceholdersHasNoValues(): void
     {
         // Arrange
-        $importJobTransfer = (new ImportJobTransfer())->setDefinition([
+        $schema = [
             ['property_name_in_file' => 'sku', 'system_property_name' => 'sku'],
             ['property_name_in_file' => 'price.{store}.{currency}', 'system_property_name' => 'price.{store}.{currency}'],
-        ]);
+        ];
 
         // Act
-        $columns = (new ExportColumnResolver())->resolveColumnHeaders($importJobTransfer, ['store' => ['DE']]);
+        $columns = (new ExportColumnResolver())->resolveColumnHeaders($schema, ['store' => ['DE']]);
 
         // Assert
         $this->assertSame(['sku'], $columns);

@@ -25,7 +25,9 @@ class DataExchangeEntityManager extends AbstractEntityManager implements DataExc
 {
     public function createImportJob(ImportJobTransfer $importJobTransfer): ImportJobTransfer
     {
-        $importJobEntity = $this->getFactory()->createMapper()->mapImportJobTransferToEntity($importJobTransfer, new SpyImportJob());
+        $dataExchangeMapper = $this->getFactory()->createMapper();
+        $importJobEntity = $dataExchangeMapper->mapImportJobTransferToEntity($importJobTransfer, new SpyImportJob());
+        $importJobEntity = $dataExchangeMapper->mapImportJobTransferConfigurationToEntity($importJobTransfer, $importJobEntity);
         $importJobEntity->save();
 
         return $importJobTransfer->setIdImportJob($importJobEntity->getIdImportJob());

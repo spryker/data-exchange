@@ -13,6 +13,7 @@
         <column name="type" type="VARCHAR" size="255" required="true" description="The job type, e.g. products-csv-import."/>
         <column name="reference" type="VARCHAR" size="255" required="true" description="Unique human-readable reference for the import job."/>
         <column name="definition" type="LONGVARCHAR" required="true" description="JSON-encoded column mapping definition."/>
+        <column name="configuration" type="LONGVARCHAR" required="false" description="JSON-encoded import job configuration values: {stepKey: {configurationKey: value}}."/>
 
         <behavior name="timestampable"/>
 

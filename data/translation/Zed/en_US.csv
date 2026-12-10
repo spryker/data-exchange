@@ -8,10 +8,8 @@ Export,Export
 "Import Jobs","Import Jobs"
 "Create Import Job","Create Import Job"
 Save,Save
-"Import Runs","Import Runs"
 "Create Run","Create Run"
 "Upload CSV","Upload CSV"
-"Back to Runs","Back to Runs"
 "Step 1: Download Template","Step 1: Download Template"
 "Download the CSV template with all required column headers.","Download the CSV template with all required column headers."
 "Download CSV Template","Download CSV Template"
@@ -45,7 +43,6 @@ Description,Description
 "Pending Runs","Pending Runs"
 "Failed Runs","Failed Runs"
 Actions,Actions
-Runs,Runs
 Processed,Processed
 Successful,Successful
 Failed,Failed
@@ -65,3 +62,21 @@ data_exchange.import_job_run.status.processing,Processing
 data_exchange.import_job_run.status.done,Done
 data_exchange.import_job_run.status.failed,Failed
 data_exchange.import_job_run.status.imported_with_errors,"Imported with errors"
+"Job Configuration","Job Configuration"
+"Not set","Not set"
+General,General
+Options,Options
+"The options of this import type could not be loaded.","The options of this import type could not be loaded."
+"%label% (%description%)","%label% (%description%)"
+View,View
+"View Import Job","View Import Job"
+"View Import Job: %name%","View Import Job: %name%"
+"Run history","Run history"
+"Back to Job","Back to Job"
+"Set when the job was created and can't be changed","Set when the job was created and can't be changed"
+"Download %name%","Download %name%"
+"This file is no longer available. It was deleted after the retention period.","This file is no longer available. It was deleted after the retention period."
+"The original file of import run %id% is no longer available.","The original file of import run %id% is no longer available."
+"The original file of import run %id% could not be read. Try again later.","The original file of import run %id% could not be read. Try again later."
+"The export file could not be stored. Please check the file system configuration.","The export file could not be stored. Please check the file system configuration."
+"The export file could not be read. Please check the file system configuration.","The export file could not be read. Please check the file system configuration."

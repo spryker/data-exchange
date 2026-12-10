@@ -21,6 +21,8 @@ use Generated\Shared\Transfer\ImportJobRunCriteriaTransfer;
 use Generated\Shared\Transfer\ImportJobRunDeleteResponseTransfer;
 use Generated\Shared\Transfer\ImportJobRunErrorCollectionResponseTransfer;
 use Generated\Shared\Transfer\ImportJobRunErrorCriteriaTransfer;
+use Generated\Shared\Transfer\ImportStepConfigurationCollectionTransfer;
+use Generated\Shared\Transfer\ImportStepConfigurationCriteriaTransfer;
 
 interface DataExchangeFacadeInterface
 {
@@ -36,9 +38,21 @@ interface DataExchangeFacadeInterface
     /**
      * Specification:
      * - Creates import job records from the provided collection request.
-     * - Generates a unique reference from the job name if not provided.
+     * - Generates a reference from the job name if not provided.
+     * - Reports an error with entity identifier `reference` and skips the job when the reference already exists
+     *   or is used by an earlier job of the same request.
      * - Populates the job definition from the matching schema plugin `\Spryker\Zed\DataExchangeExtension\Dependency\Plugin\ImportSchemaPluginInterface` if not provided.
      * - Reports an error and skips the job when no schema plugin is registered for its type.
+     * - Removes configuration values that are `null` or `''`: an empty value means the configuration is not set.
+     * - Validates `ImportJobTransfer.configuration` (`{stepKey: {configurationKey: value}}`) against the configurations of the type's
+     *   `\Spryker\Zed\DataExchangeExtension\Dependency\Plugin\ConfigurableDataExchangeStepInterface` import steps.
+     * - Reports an error and skips the job when a step key or configuration key is unknown, a step value is not an object,
+     *   a required configuration is missing or empty, or a value is not allowed.
+     * - Accepts a missing or empty required configuration when `ImportJobCollectionRequestTransfer.isMissingRequiredConfigurationAllowed` is true.
+     * - Accepts any string value for a `ConfigurableDataExchangeStepInterface::CONFIGURATION_TYPE_AUTOCOMPLETE` configuration.
+     * - Accepts a value of any other configuration type only when it is one of the configuration options.
+     * - Never fills in defaults.
+     * - Stores an empty configuration as `NULL`.
      * - Persists each import job to the database.
      * - Returns `ImportJobCollectionResponseTransfer` with created jobs or errors.
      *
@@ -144,4 +158,17 @@ interface DataExchangeFacadeInterface
      * @api
      */
     public function pruneImportJobRuns(ImportJobRunCriteriaTransfer $importJobRunCriteriaTransfer): ImportJobRunDeleteResponseTransfer;
+
+    /**
+     * Specification:
+     * - Requires `ImportStepConfigurationCriteriaTransfer.importStepConfigurationConditions.importType`.
+     * - Collects `getStepConfiguration()` of every import step of the type implementing
+     *   `\Spryker\Zed\DataExchangeExtension\Dependency\Plugin\ConfigurableDataExchangeStepInterface`, in step order.
+     * - Returns an empty collection when no import schema plugin is registered for the type or the type has no configurable steps.
+     *
+     * @api
+     */
+    public function getImportStepConfigurationCollection(
+        ImportStepConfigurationCriteriaTransfer $importStepConfigurationCriteriaTransfer
+    ): ImportStepConfigurationCollectionTransfer;
 }

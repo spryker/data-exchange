@@ -12,14 +12,23 @@ namespace Spryker\Zed\DataExchange\Communication;
 use Orm\Zed\DataExchange\Persistence\SpyImportJobQuery;
 use Spryker\Service\FileSystem\FileSystemServiceInterface;
 use Spryker\Service\UtilDateTime\UtilDateTimeServiceInterface;
+use Spryker\Zed\DataExchange\Communication\Builder\ContentDispositionBuilder;
+use Spryker\Zed\DataExchange\Communication\Builder\ContentDispositionBuilderInterface;
+use Spryker\Zed\DataExchange\Communication\Builder\ImportJobConfigurationViewBuilder;
+use Spryker\Zed\DataExchange\Communication\Builder\ImportJobConfigurationViewBuilderInterface;
+use Spryker\Zed\DataExchange\Communication\Downloader\ImportJobRunFileDownloader;
+use Spryker\Zed\DataExchange\Communication\Downloader\ImportJobRunFileDownloaderInterface;
 use Spryker\Zed\DataExchange\Communication\Form\DataProvider\ImportJobFormDataProvider;
 use Spryker\Zed\DataExchange\Communication\Form\DataProvider\ImportJobRunFormDataProvider;
 use Spryker\Zed\DataExchange\Communication\Form\ImportJobForm;
 use Spryker\Zed\DataExchange\Communication\Form\ImportJobRunForm;
 use Spryker\Zed\DataExchange\Communication\Reader\ImportJobReader;
 use Spryker\Zed\DataExchange\Communication\Reader\ImportJobReaderInterface;
+use Spryker\Zed\DataExchange\Communication\Reader\ImportJobRunFileReader;
+use Spryker\Zed\DataExchange\Communication\Reader\ImportJobRunFileReaderInterface;
 use Spryker\Zed\DataExchange\Communication\Table\ImportJobRunTable;
 use Spryker\Zed\DataExchange\Communication\Table\ImportJobTable;
+use Spryker\Zed\DataExchange\Communication\Tabs\ImportJobFormTabs;
 use Spryker\Zed\DataExchange\DataExchangeDependencyProvider;
 use Spryker\Zed\Kernel\Communication\AbstractCommunicationFactory;
 use Symfony\Component\Form\FormInterface;
@@ -40,12 +49,14 @@ class DataExchangeCommunicationFactory extends AbstractCommunicationFactory
         return new ImportJobRunTable($idImportJob, $this->getUtilDateTimeService());
     }
 
-    public function createImportJobForm(): FormInterface
+    public function createImportJobForm(?string $importType = null): FormInterface
     {
+        $importJobFormDataProvider = $this->createImportJobFormDataProvider();
+
         return $this->getFormFactory()->create(
             ImportJobForm::class,
-            null,
-            $this->createImportJobFormDataProvider()->getOptions(),
+            $importJobFormDataProvider->getData($importType),
+            $importJobFormDataProvider->getOptions(),
         );
     }
 
@@ -53,7 +64,13 @@ class DataExchangeCommunicationFactory extends AbstractCommunicationFactory
     {
         return new ImportJobFormDataProvider(
             $this->getImportSchemaPlugins(),
+            $this->getFacade(),
         );
+    }
+
+    public function createImportJobFormTabs(FormInterface $importJobForm): ImportJobFormTabs
+    {
+        return new ImportJobFormTabs($importJobForm);
     }
 
     public function createImportJobRunForm(): FormInterface
@@ -75,6 +92,33 @@ class DataExchangeCommunicationFactory extends AbstractCommunicationFactory
     public function createImportJobReader(): ImportJobReaderInterface
     {
         return new ImportJobReader($this->getFacade());
+    }
+
+    public function createImportJobRunFileReader(): ImportJobRunFileReaderInterface
+    {
+        return new ImportJobRunFileReader(
+            $this->getFileSystemService(),
+            $this->getConfig(),
+        );
+    }
+
+    public function createImportJobConfigurationViewBuilder(): ImportJobConfigurationViewBuilderInterface
+    {
+        return new ImportJobConfigurationViewBuilder($this->getFacade());
+    }
+
+    public function createContentDispositionBuilder(): ContentDispositionBuilderInterface
+    {
+        return new ContentDispositionBuilder();
+    }
+
+    public function createImportJobRunFileDownloader(): ImportJobRunFileDownloaderInterface
+    {
+        return new ImportJobRunFileDownloader(
+            $this->createImportJobRunFileReader(),
+            $this->createContentDispositionBuilder(),
+            $this->getConfig(),
+        );
     }
 
     /**

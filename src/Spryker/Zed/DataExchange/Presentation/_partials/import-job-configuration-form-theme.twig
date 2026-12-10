@@ -1,0 +1,70 @@
+{% block import_job_configuration_choice_row %}
+    {% set describedBy = [] %}
+    {% if help %}
+        {% set describedBy = describedBy | merge([id ~ '_help']) %}
+    {% endif %}
+    {% if not valid %}
+        {% set describedBy = describedBy | merge([id ~ '_errors']) %}
+    {% endif %}
+    <fieldset class="import-job-configuration-field{{ is_last_field | default(false) ? '' : ' mb-3' }}{{ valid ? '' : ' has-error' }}" data-qa="import-job-configuration-{{ name }}"{% if describedBy is not empty %} aria-describedby="{{ describedBy | join(' ') }}"{% endif %}>
+        <legend class="import-job-configuration-field__legend">
+            {{ label | trans }}
+            {% if required %}<span aria-hidden="true">*</span>{% endif %}
+        </legend>
+        {% if help %}
+            <div id="{{ id }}_help" class="form-text mt-0 mb-2">{{ help | trans }}</div>
+        {% endif %}
+        {{ form_widget(form) }}
+        {% if not valid %}
+            <div id="{{ id }}_errors">{{ form_errors(form) }}</div>
+        {% endif %}
+    </fieldset>
+{% endblock %}
+
+{% block import_job_configuration_choice_widget %}
+    <div id="{{ id }}" class="import-job-configuration-field__options">
+        {% for child in form %}
+            {% set description = choice_descriptions[child.vars.value] ?? null %}
+                <div class="import-job-configuration-option">
+                    <input type="radio"
+                           id="{{ child.vars.id }}"
+                           name="{{ child.vars.full_name }}"
+                           value="{{ child.vars.value }}"
+                           class="form-check-input"
+                           {% if child.vars.checked %}checked{% endif %}
+                           {% if required %}required{% endif %}
+                           {% if not valid %}aria-invalid="true"{% endif %}
+                           {% if description %}aria-describedby="{{ child.vars.id }}_description"{% endif %}>
+                    <div>
+                        <label class="import-job-configuration-option__label form-check-label stretched-link" for="{{ child.vars.id }}">{{ child.vars.label | trans }}</label>
+                        {% if description %}
+                            <div id="{{ child.vars.id }}_description" class="text-body-secondary">
+                                {{ description | trans }}
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
+            {% do child.setRendered() %}
+        {% endfor %}
+    </div>
+{% endblock %}
+
+{% block import_job_configuration_autocomplete_row %}
+    {% set describedBy = [] %}
+    {% if help %}
+        {% set describedBy = describedBy | merge([id ~ '_help']) %}
+    {% endif %}
+    {% if not valid %}
+        {% set describedBy = describedBy | merge([id ~ '_errors']) %}
+    {% endif %}
+    <div class="{{ is_last_field | default(false) ? '' : 'mb-3' }}{{ valid ? '' : ' has-error' }}" data-qa="import-job-configuration-{{ name }}">
+        {{ form_label(form) }}
+        {% if help %}
+            <div id="{{ id }}_help" class="form-text mt-0 mb-2">{{ help | trans }}</div>
+        {% endif %}
+        {{ form_widget(form, describedBy is empty ? {} : { attr: { 'aria-describedby': describedBy | join(' ') } }) }}
+        {% if not valid %}
+            <div id="{{ id }}_errors">{{ form_errors(form) }}</div>
+        {% endif %}
+    </div>
+{% endblock %}

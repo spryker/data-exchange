@@ -11,6 +11,7 @@ namespace SprykerTest\Zed\DataExchange\Plugin;
 
 use Generated\Shared\Transfer\ImportPublishEventTransfer;
 use Generated\Shared\Transfer\ImportStepErrorTransfer;
+use Generated\Shared\Transfer\ImportStepRequestTransfer;
 use Generated\Shared\Transfer\ImportStepResponseTransfer;
 use Propel\Runtime\Propel;
 use RuntimeException;
@@ -43,6 +44,11 @@ class DemoCsvImportStep implements ImportStepInterface, CacheResettableImportSte
     protected array $receivedPropertyNamesInFile = [];
 
     /**
+     * @var array<int, string>
+     */
+    protected array $receivedImportTypes = [];
+
+    /**
      * Lookup cache filled while a batch is processed; must not survive the batch.
      *
      * @var array<string, int>
@@ -73,10 +79,12 @@ class DemoCsvImportStep implements ImportStepInterface, CacheResettableImportSte
      *
      * @throws \RuntimeException
      */
-    public function executeBatch(array $rows, array $propertyNamesInFile = []): ImportStepResponseTransfer
+    public function executeBatch(ImportStepRequestTransfer $importStepRequestTransfer): ImportStepResponseTransfer
     {
+        $rows = $importStepRequestTransfer->getRows();
         $this->receivedBatches[] = $rows;
-        $this->receivedPropertyNamesInFile[] = $propertyNamesInFile;
+        $this->receivedPropertyNamesInFile[] = $importStepRequestTransfer->getPropertyNamesInFile();
+        $this->receivedImportTypes[] = $importStepRequestTransfer->getImportTypeOrFail();
         $this->instancePoolingStateAtEachBatch[] = Propel::isInstancePoolingEnabled();
 
         $response = (new ImportStepResponseTransfer())->setIsSuccessful(true);
@@ -154,5 +162,13 @@ class DemoCsvImportStep implements ImportStepInterface, CacheResettableImportSte
     public function getReceivedPropertyNamesInFile(): array
     {
         return $this->receivedPropertyNamesInFile;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function getReceivedImportTypes(): array
+    {
+        return $this->receivedImportTypes;
     }
 }

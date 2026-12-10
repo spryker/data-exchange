@@ -9,125 +9,188 @@ declare(strict_types=1);
 
 namespace Spryker\Zed\DataExchange\Business\ImportJobRun\Mapper;
 
+use Generated\Shared\Transfer\ImportCsvHeaderMapTransfer;
+use Spryker\Zed\DataExchangeExtension\Dependency\Plugin\ImportSchemaPluginInterface;
+
 class CsvHeaderMapper implements CsvHeaderMapperInterface
 {
+    protected const string FILE_VALUE_SEPARATOR = '-';
+
+    protected const string SYSTEM_VALUE_SEPARATOR = '_';
+
+    protected const string PLACEHOLDER_FORMAT = '{%s}';
+
+    protected const string SCHEMA_KEY_PROPERTY_NAME_IN_FILE = 'property_name_in_file';
+
+    protected const string SCHEMA_KEY_SYSTEM_PROPERTY_NAME = 'system_property_name';
+
     public const string ROW_KEY_PROPERTY_NAMES_IN_FILE = '_property_names_in_file';
 
     /**
-     * @var array<string, string> Exact name in file → system name from schema.
-     */
-    protected array $exactRules = [];
-
-    /**
-     * @var array<int, array{regex: string, placeholders: array<string>, systemTemplate: string}>
-     */
-    protected array $patternRules = [];
-
-    /**
-     * @var array<string, string> file header → system name, resolved from actual CSV headers.
-     */
-    protected array $forwardMap = [];
-
-    /**
-     * @var array<string, string> system name → file header.
-     */
-    protected array $reverseMap = [];
-
-    /**
      * {@inheritDoc}
+     *
+     * @param array<string> $fileHeaders
      */
-    public function buildMappingRulesFromSchema(array $schema): void
+    public function mapColumns(ImportSchemaPluginInterface $schemaPlugin, array $fileHeaders): ImportCsvHeaderMapTransfer
     {
-        $this->exactRules = [];
-        $this->patternRules = [];
-
-        foreach ($schema as $entry) {
-            $nameInTheFile = $entry['property_name_in_file'];
-            $systemName = $entry['system_property_name'];
-
-            if (!str_contains($nameInTheFile, '{')) {
-                $this->exactRules[$nameInTheFile] = $systemName;
-
-                continue;
-            }
-
-            preg_match_all('/\{(\w+)\}/', $nameInTheFile, $matches);
-            $regex = preg_replace('/\\\{(\w+)\\\}/', '(.+)', preg_quote($nameInTheFile, '/'));
-
-            $this->patternRules[] = [
-                'regex' => sprintf('/^%s$/', $regex),
-                'placeholders' => $matches[1],
-                'systemTemplate' => $systemName,
-            ];
-        }
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    public function mapHeaders(array $fileHeaders): void
-    {
-        $this->forwardMap = [];
-        $this->reverseMap = [];
+        $schema = $schemaPlugin->getSchema();
+        $systemPropertyNamesIndexedByPropertyNameInFile = $this->getSystemPropertyNamesIndexedByPropertyNameInFile($schema);
+        $patternRules = $this->getPatternRules($schema);
+        $importCsvHeaderMapTransfer = new ImportCsvHeaderMapTransfer();
+        $systemPropertyNames = [];
+        $propertyNamesInFile = [];
+        $placeholderValues = [];
+        $systemPlaceholderValues = [];
 
         foreach ($fileHeaders as $header) {
-            $systemName = $this->resolveSystemName($header);
+            $mapping = $this->resolveMapping($header, $systemPropertyNamesIndexedByPropertyNameInFile, $patternRules);
 
-            if ($systemName === null) {
+            if ($mapping === null) {
+                $importCsvHeaderMapTransfer->addUnknownColumn($header);
+
                 continue;
             }
 
-            $this->forwardMap[$header] = $systemName;
-            $this->reverseMap[$systemName] = $header;
+            [$systemPropertyName, $columnPlaceholderValues] = $mapping;
+            $systemPropertyNames[$header] = $systemPropertyName;
+            $propertyNamesInFile[$systemPropertyName] = $header;
+
+            if ($columnPlaceholderValues !== []) {
+                $placeholderValues[$header] = $columnPlaceholderValues;
+                $systemPlaceholderValues[$header] = array_map($this->convertPlaceholderValueToSystemFormat(...), $columnPlaceholderValues);
+            }
         }
+
+        $allowedPlaceholderValues = $placeholderValues === []
+            ? []
+            : $this->getAllowedPlaceholderValues($schemaPlugin);
+
+        return $importCsvHeaderMapTransfer
+            ->setSystemPropertyNames($systemPropertyNames)
+            ->setPropertyNamesInFile($propertyNamesInFile)
+            ->setPlaceholderValues($placeholderValues)
+            ->setSystemPlaceholderValues($systemPlaceholderValues)
+            ->setAllowedPlaceholderValues($allowedPlaceholderValues);
     }
 
     /**
      * {@inheritDoc}
+     *
+     * @param array<string, string> $row
+     *
+     * @return array<string, string>
      */
-    public function mapRow(array $row): array
+    public function mapRow(array $row, ImportCsvHeaderMapTransfer $importCsvHeaderMapTransfer): array
     {
-        $valueIndexedBySystemProperty = [];
+        $systemPropertyNames = $importCsvHeaderMapTransfer->getSystemPropertyNames();
+        $valuesIndexedBySystemPropertyName = [];
 
         foreach ($row as $fileHeader => $value) {
-            if (!isset($this->forwardMap[$fileHeader])) {
+            if (!isset($systemPropertyNames[$fileHeader])) {
                 continue;
             }
 
-            $valueIndexedBySystemProperty[$this->forwardMap[$fileHeader]] = $value;
+            $valuesIndexedBySystemPropertyName[$systemPropertyNames[$fileHeader]] = $value;
         }
 
-        return $valueIndexedBySystemProperty;
+        return $valuesIndexedBySystemPropertyName;
     }
 
     /**
-     * @return array<string, string>
+     * @return array<string, array<string>>
      */
-    public function getReverseMap(): array
+    protected function getAllowedPlaceholderValues(ImportSchemaPluginInterface $schemaPlugin): array
     {
-        return $this->reverseMap;
-    }
+        $allowedPlaceholderValues = [];
 
-    protected function resolveSystemName(string $fileHeaderName): ?string
-    {
-        if (isset($this->exactRules[$fileHeaderName])) {
-            return $this->exactRules[$fileHeaderName];
+        foreach ($schemaPlugin->getPlaceholderProvider()->getPlaceholderValues() as $placeholderName => $allowedValues) {
+            $allowedPlaceholderValues[$placeholderName] = array_map($this->convertPlaceholderValueToSystemFormat(...), $allowedValues);
         }
 
-        foreach ($this->patternRules as $patternRule) {
-            if (!preg_match($patternRule['regex'], $fileHeaderName, $capturedValues)) {
+        return $allowedPlaceholderValues;
+    }
+
+    protected function convertPlaceholderValueToSystemFormat(string $value): string
+    {
+        return strtolower(str_replace(static::FILE_VALUE_SEPARATOR, static::SYSTEM_VALUE_SEPARATOR, $value));
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $schema
+     *
+     * @return array<string, string>
+     */
+    protected function getSystemPropertyNamesIndexedByPropertyNameInFile(array $schema): array
+    {
+        $systemPropertyNamesIndexedByPropertyNameInFile = [];
+
+        foreach ($schema as $entry) {
+            $nameInFile = $entry[static::SCHEMA_KEY_PROPERTY_NAME_IN_FILE];
+
+            if (!str_contains($nameInFile, '{')) {
+                $systemPropertyNamesIndexedByPropertyNameInFile[$nameInFile] = $entry[static::SCHEMA_KEY_SYSTEM_PROPERTY_NAME];
+            }
+        }
+
+        return $systemPropertyNamesIndexedByPropertyNameInFile;
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $schema
+     *
+     * @return array<int, array{regex: string, placeholders: array<string>, systemTemplate: string}>
+     */
+    protected function getPatternRules(array $schema): array
+    {
+        $patternRules = [];
+
+        foreach ($schema as $entry) {
+            $nameInFile = $entry[static::SCHEMA_KEY_PROPERTY_NAME_IN_FILE];
+
+            if (!str_contains($nameInFile, '{')) {
+                continue;
+            }
+
+            preg_match_all('/\{(\w+)\}/', $nameInFile, $matches);
+            $regex = preg_replace('/\\\{(\w+)\\\}/', '(.+)', preg_quote($nameInFile, '/'));
+
+            $patternRules[] = [
+                CsvHeaderMapperInterface::PATTERN_RULE_KEY_REGEX => sprintf('/^%s$/', $regex),
+                CsvHeaderMapperInterface::PATTERN_RULE_KEY_PLACEHOLDERS => $matches[1],
+                CsvHeaderMapperInterface::PATTERN_RULE_KEY_SYSTEM_TEMPLATE => $entry[static::SCHEMA_KEY_SYSTEM_PROPERTY_NAME],
+            ];
+        }
+
+        return $patternRules;
+    }
+
+    /**
+     * @param array<string, string> $systemPropertyNamesIndexedByPropertyNameInFile
+     * @param array<int, array{regex: string, placeholders: array<string>, systemTemplate: string}> $patternRules
+     *
+     * @return array{0: string, 1: array<string, string>}|null
+     */
+    protected function resolveMapping(string $fileHeaderName, array $systemPropertyNamesIndexedByPropertyNameInFile, array $patternRules): ?array
+    {
+        if (isset($systemPropertyNamesIndexedByPropertyNameInFile[$fileHeaderName])) {
+            return [$systemPropertyNamesIndexedByPropertyNameInFile[$fileHeaderName], []];
+        }
+
+        foreach ($patternRules as $patternRule) {
+            if (!preg_match($patternRule[CsvHeaderMapperInterface::PATTERN_RULE_KEY_REGEX], $fileHeaderName, $capturedValues)) {
                 continue;
             }
 
             array_shift($capturedValues);
             $placeholderReplacements = [];
+            $placeholderValues = [];
 
-            foreach ($patternRule['placeholders'] as $index => $placeholderName) {
-                $normalizedValue = strtolower(str_replace('-', '_', $capturedValues[$index]));
-                $placeholderReplacements[sprintf('{%s}', $placeholderName)] = $normalizedValue;
+            foreach ($patternRule[CsvHeaderMapperInterface::PATTERN_RULE_KEY_PLACEHOLDERS] as $index => $placeholderName) {
+                $placeholderValues[$placeholderName] = $capturedValues[$index];
+                $placeholderReplacements[sprintf(static::PLACEHOLDER_FORMAT, $placeholderName)] = $this->convertPlaceholderValueToSystemFormat($capturedValues[$index]);
             }
 
-            return strtr($patternRule['systemTemplate'], $placeholderReplacements);
+            return [strtr($patternRule[CsvHeaderMapperInterface::PATTERN_RULE_KEY_SYSTEM_TEMPLATE], $placeholderReplacements), $placeholderValues];
         }
 
         return null;

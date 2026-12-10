@@ -14,20 +14,12 @@
                             <action>create</action>
                             <visible>0</visible>
                         </import-job-create>
-                        <import-job-upload>
-                            <label>Upload CSV</label>
-                            <title>Upload CSV</title>
+                        <import-job-view>
+                            <label>View Import Job</label>
+                            <title>View Import Job</title>
                             <bundle>data-exchange</bundle>
                             <controller>job</controller>
-                            <action>upload</action>
-                            <visible>0</visible>
-                        </import-job-upload>
-                        <import-job-runs>
-                            <label>Import Runs</label>
-                            <title>Import Runs</title>
-                            <bundle>data-exchange</bundle>
-                            <controller>run</controller>
-                            <action>index</action>
+                            <action>view</action>
                             <visible>0</visible>
                             <pages>
                                 <import-job-run-create>
@@ -39,7 +31,7 @@
                                     <visible>0</visible>
                                 </import-job-run-create>
                             </pages>
-                        </import-job-runs>
+                        </import-job-view>
                     </pages>
                 </import>
                 <export>

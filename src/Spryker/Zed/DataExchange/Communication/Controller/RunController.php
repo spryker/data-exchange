@@ -15,7 +15,9 @@ use Generated\Shared\Transfer\ImportJobRunErrorCriteriaTransfer;
 use Generated\Shared\Transfer\ImportJobRunFileInfoTransfer;
 use Generated\Shared\Transfer\ImportJobRunTransfer;
 use Generated\Shared\Transfer\PaginationTransfer;
+use Spryker\Service\UtilText\Model\Url\Url;
 use Spryker\Zed\DataExchange\Communication\Form\ImportJobRunForm;
+use Spryker\Zed\DataExchange\Communication\Reader\ImportJobRunFileReaderInterface;
 use Spryker\Zed\Kernel\Communication\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -29,12 +31,20 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class RunController extends AbstractController
 {
-    protected const string ROUTE_RUN_INDEX = '/data-exchange/run/index';
-
     /**
      * @uses \Spryker\Zed\DataExchange\Communication\Controller\JobController::indexAction()
      */
     protected const string ROUTE_JOB_INDEX = '/data-exchange/job/index';
+
+    /**
+     * @uses \Spryker\Zed\DataExchange\Communication\Controller\JobController::viewAction()
+     */
+    protected const string ROUTE_JOB_VIEW = '/data-exchange/job/view';
+
+    /**
+     * @uses \Spryker\Zed\DataExchange\Communication\Controller\RunController::detailAction()
+     */
+    protected const string ROUTE_RUN_DETAIL = '/data-exchange/run/detail';
 
     protected const string ROUTE_RUN_DOWNLOAD_ERRORS = '/data-exchange/run/download-errors';
 
@@ -48,9 +58,11 @@ class RunController extends AbstractController
 
     protected const string ERROR_MESSAGE_IMPORT_JOB_RUN_DOES_NOT_EXIST = 'Import run with ID %id% does not exist.';
 
-    protected const string ERROR_MESSAGE_IMPORT_JOB_DOES_NOT_EXIST = 'Import job with ID %id% does not exist.';
-
     protected const string ERROR_MESSAGE_IMPORT_JOB_REFERENCE_DOES_NOT_EXIST = 'Import job with reference %reference% does not exist.';
+
+    protected const string ERROR_MESSAGE_ORIGINAL_FILE_NOT_AVAILABLE = 'The original file of import run %id% is no longer available.';
+
+    protected const string ERROR_MESSAGE_ORIGINAL_FILE_NOT_READABLE = 'The original file of import run %id% could not be read. Try again later.';
 
     protected const string ERROR_MESSAGE_PARAMETER_ID = '%id%';
 
@@ -65,21 +77,7 @@ class RunController extends AbstractController
     {
         $idImportJob = $this->castId($request->query->get(static::PARAM_ID_IMPORT_JOB));
 
-        $importJobTransfer = $this->getFactory()->createImportJobReader()->findImportJobById($idImportJob);
-
-        if ($importJobTransfer === null) {
-            $this->addErrorMessage(static::ERROR_MESSAGE_IMPORT_JOB_DOES_NOT_EXIST, [
-                static::ERROR_MESSAGE_PARAMETER_ID => $idImportJob,
-            ]);
-
-            return $this->redirectResponse(static::ROUTE_JOB_INDEX);
-        }
-
-        return $this->viewResponse([
-            'table' => $this->getFactory()->createImportJobRunTable($idImportJob)->render(),
-            'idImportJob' => $idImportJob,
-            'importJobReference' => $importJobTransfer->getReference() ?? '',
-        ]);
+        return $this->redirectResponse($this->buildImportJobViewUrl($idImportJob));
     }
 
     public function tableAction(Request $request): JsonResponse
@@ -141,7 +139,7 @@ class RunController extends AbstractController
 
             $this->addSuccessMessage('Import run created successfully. Processing is queued.');
 
-            return $this->redirectResponse(sprintf('%s?%s=%d', static::ROUTE_RUN_INDEX, static::PARAM_ID_IMPORT_JOB, $createdRun->getFkImportJobOrFail()));
+            return $this->redirectResponse($this->buildImportJobViewUrl($createdRun->getFkImportJobOrFail()));
         }
 
         return $this->viewResponse([
@@ -177,15 +175,33 @@ class RunController extends AbstractController
 
         $errorCount = $importJobRunErrorCollectionResponseTransfer->getPaginationOrFail()->getNbResultsOrFail();
         $showErrorsInline = $errorCount <= $errorThreshold;
+        $originalFileStatus = $this->getFactory()->createImportJobRunFileReader()->getStoredFileStatus($importJobRunTransfer);
 
         return $this->viewResponse([
             'jobRun' => $importJobRunTransfer,
+            'isOriginalFileAvailable' => $originalFileStatus === ImportJobRunFileReaderInterface::STORED_FILE_STATUS_AVAILABLE,
+            'isOriginalFileDeleted' => $originalFileStatus === ImportJobRunFileReaderInterface::STORED_FILE_STATUS_DELETED,
+            'jobConfigurations' => $this->buildJobConfigurations($importJobRunTransfer),
             'errorCount' => $errorCount,
             'omittedErrorCount' => $importJobRunErrorCollectionResponseTransfer->getNumberOfOmittedErrorRowsOrFail(),
             'showErrorsInline' => $showErrorsInline,
             'inlineErrors' => $showErrorsInline ? $importJobRunErrorCollectionResponseTransfer->getImportJobRunErrors() : null,
             'errorsDownloadUrl' => sprintf('%s?%s=%d', static::ROUTE_RUN_DOWNLOAD_ERRORS, static::PARAM_ID_IMPORT_JOB_RUN, $idImportJobRun),
         ]);
+    }
+
+    /**
+     * @return array<int, array<string, string|null>>
+     */
+    protected function buildJobConfigurations(ImportJobRunTransfer $importJobRunTransfer): array
+    {
+        $importJobTransfer = $this->getFactory()->createImportJobReader()->findImportJobById($importJobRunTransfer->getFkImportJobOrFail());
+
+        if ($importJobTransfer === null) {
+            return [];
+        }
+
+        return $this->getFactory()->createImportJobConfigurationViewBuilder()->build($importJobTransfer);
     }
 
     /**
@@ -260,6 +276,50 @@ class RunController extends AbstractController
         $response->headers->set('Content-Disposition', sprintf('attachment; filename="import_errors_run_%d.csv"', $idImportJobRun));
 
         return $response;
+    }
+
+    public function downloadFileAction(Request $request): Response
+    {
+        $idImportJobRun = $this->castId($request->query->get(static::PARAM_ID_IMPORT_JOB_RUN));
+        $importJobRunTransfer = $this->getFactory()->createImportJobReader()->findImportJobRun($idImportJobRun);
+
+        if ($importJobRunTransfer === null) {
+            $this->addErrorMessage(static::ERROR_MESSAGE_IMPORT_JOB_RUN_DOES_NOT_EXIST, [
+                static::ERROR_MESSAGE_PARAMETER_ID => $idImportJobRun,
+            ]);
+
+            return $this->redirectResponse(static::ROUTE_JOB_INDEX);
+        }
+
+        $originalFileStatus = $this->getFactory()->createImportJobRunFileReader()->getStoredFileStatus($importJobRunTransfer);
+
+        if ($originalFileStatus === ImportJobRunFileReaderInterface::STORED_FILE_STATUS_UNREADABLE) {
+            $this->addErrorMessage(static::ERROR_MESSAGE_ORIGINAL_FILE_NOT_READABLE, [
+                static::ERROR_MESSAGE_PARAMETER_ID => $idImportJobRun,
+            ]);
+
+            return $this->redirectResponse($this->buildRunDetailUrl($idImportJobRun));
+        }
+
+        if ($originalFileStatus !== ImportJobRunFileReaderInterface::STORED_FILE_STATUS_AVAILABLE) {
+            $this->addErrorMessage(static::ERROR_MESSAGE_ORIGINAL_FILE_NOT_AVAILABLE, [
+                static::ERROR_MESSAGE_PARAMETER_ID => $idImportJobRun,
+            ]);
+
+            return $this->redirectResponse($this->buildRunDetailUrl($idImportJobRun));
+        }
+
+        return $this->getFactory()->createImportJobRunFileDownloader()->createFileDownloadResponse($importJobRunTransfer->getFileInfoOrFail());
+    }
+
+    protected function buildImportJobViewUrl(int $idImportJob): string
+    {
+        return Url::generate(static::ROUTE_JOB_VIEW, [static::PARAM_ID_IMPORT_JOB => $idImportJob])->build();
+    }
+
+    protected function buildRunDetailUrl(int $idImportJobRun): string
+    {
+        return Url::generate(static::ROUTE_RUN_DETAIL, [static::PARAM_ID_IMPORT_JOB_RUN => $idImportJobRun])->build();
     }
 
     protected function buildFileInfoFromUpload(UploadedFile $uploadedFile): ImportJobRunFileInfoTransfer

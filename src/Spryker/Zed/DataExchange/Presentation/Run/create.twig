@@ -6,7 +6,7 @@
 {% block section_title widget_title %}
 
 {% block action %}
-    {{ backActionButton(url('/data-exchange/run/index', {idImportJob: idImportJob ?? ''}), 'Back to Runs' | trans) }}
+    {{ backActionButton(url('/data-exchange/job/view', {idImportJob: idImportJob ?? ''}), 'Back to Job' | trans) }}
 {% endblock %}
 
 {% block content %}

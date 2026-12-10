@@ -5,11 +5,13 @@
     "license": "proprietary",
     "require": {
         "php": ">=8.3",
-        "spryker/data-exchange-extension": "^0.2.0",
+        "spryker/data-exchange-extension": "^1.0.0",
+        "spryker/data-import": "^1.29.0",
         "spryker/event": "^2.0.0",
         "spryker/event-behavior": "^1.30.0",
         "spryker/file-system": "^2.0.0",
-        "spryker/gui": "^5.8.0",
+        "spryker/file-system-extension": "^1.0.0",
+        "spryker/gui": "^5.18.0",
         "spryker/kernel": "^3.83.0",
         "spryker/log": "^3.16.0",
         "spryker/propel-orm": "^1.0.0",
@@ -25,7 +27,8 @@
         "spryker/flysystem": "*",
         "spryker/flysystem-local-file-system": "*",
         "spryker/propel": "*",
-        "spryker/testify": "*"
+        "spryker/testify": "*",
+        "spryker/twig": "*"
     },
     "autoload": {
         "psr-4": {

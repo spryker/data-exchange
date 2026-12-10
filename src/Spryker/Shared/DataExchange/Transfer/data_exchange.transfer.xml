@@ -10,8 +10,21 @@
         <property name="description" type="string"/>
         <property name="type" type="string"/>
         <property name="definition" type="array" singular="definitionItem"/>
+        <property name="configuration" type="array" singular="configurationValue" associative="true" description="Import job configuration values as {stepKey: {configurationKey: value}}."/>
         <property name="createdAt" type="string"/>
         <property name="updatedAt" type="string"/>
+    </transfer>
+
+    <transfer name="TabItem">
+        <property name="name" type="string"/>
+        <property name="title" type="string"/>
+        <property name="template" type="string"/>
+    </transfer>
+
+    <transfer name="TabsView">
+        <property name="tabs" type="TabItem[]" singular="tab"/>
+        <property name="activeTabName" type="string"/>
+        <property name="isNavigable" type="bool"/>
     </transfer>
 
     <transfer name="ImportJobRun" strict="true">
@@ -85,6 +98,7 @@
     <transfer name="ImportJobCollectionRequest" strict="true">
         <property name="importJobs" type="ImportJob[]" singular="importJob"/>
         <property name="isTransactional" type="bool"/>
+        <property name="isMissingRequiredConfigurationAllowed" type="bool" description="Creates jobs whose required configurations are missing or empty, e.g. demo jobs of a data import."/>
     </transfer>
 
     <transfer name="ImportJobCollectionResponse" strict="true">
@@ -141,9 +155,24 @@
         <property name="numberOfSuccessfullyProcessedLines" type="int"/>
         <property name="numberOfFailedLines" type="int"/>
         <property name="numberOfRecordedErrorRows" type="int"/>
+        <property name="isFileRejected" type="bool" description="True when the header row failed validation: nothing was imported and the errors describe the file."/>
         <property name="numberOfOmittedErrorRows" type="int"/>
         <property name="pendingImportJobRunErrors" type="ImportJobRunError[]" singular="pendingImportJobRunError"/>
         <property name="publishEvents" type="array" singular="publishEvent"/>
+    </transfer>
+
+    <transfer name="ImportCsvHeader" strict="true">
+        <property name="header" type="string[]" singular="columnName" description="Column names of the header row as written in the file, the byte-order mark removed; empty for a file without a header row."/>
+        <property name="numberOfBlankLinesBeforeHeader" type="int" description="Blank lines before the header row, so the row numbers of the data rows continue from it."/>
+    </transfer>
+
+    <transfer name="ImportCsvHeaderMap" strict="true">
+        <property name="systemPropertyNames" type="array" singular="systemPropertyName" description="File column name to system property name of the schema."/>
+        <property name="propertyNamesInFile" type="array" singular="propertyNameInFile" description="System property name to file column name, for error messages."/>
+        <property name="unknownColumns" type="string[]" singular="unknownColumn" description="File columns the schema does not have."/>
+        <property name="placeholderValues" type="array" singular="placeholderValuesOfColumn" description="File column name to its placeholder values as written in the file, for example ['locale' => 'EN-US']."/>
+        <property name="systemPlaceholderValues" type="array" singular="systemPlaceholderValuesOfColumn" description="File column name to its placeholder values in the system format, for example ['locale' => 'en_us']."/>
+        <property name="allowedPlaceholderValues" type="array" singular="allowedPlaceholderValuesOfPlaceholder" description="Placeholder name to the values the shop allows in the system format, read only when the file has a placeholder column."/>
     </transfer>
 
     <transfer name="ImportJobExportResult" strict="true">
@@ -153,6 +182,62 @@
         <property name="fileInfo" type="ImportJobRunFileInfo"/>
         <property name="isSuccessful" type="bool"/>
         <property name="errors" type="Error[]" singular="error"/>
+    </transfer>
+
+    <transfer name="ImportStepRequest" strict="true">
+        <property name="importType" type="string" description="Type of the import job being run, the key of its schema plugin."/>
+        <property name="rows" type="array" singular="row" description="Batch of rows indexed by CSV row number."/>
+        <property name="propertyNamesInFile" type="array" singular="propertyNameInFile" description="System property name to original file column name, for error messages."/>
+        <property name="importJobConfiguration" type="array" singular="importJobConfigurationValue" associative="true" description="Import job configuration values as {stepKey: {configurationKey: value}}."/>
+    </transfer>
+
+    <transfer name="ExportDataProviderRequest" strict="true">
+        <property name="columns" type="array" singular="column" description="Resolved column headers."/>
+        <property name="limit" type="int" description="Maximum number of rows of the batch."/>
+        <property name="cursor" type="int" description="Cursor value of the last row of the previous batch, 0 for the first batch."/>
+        <property name="importJobConfiguration" type="array" singular="importJobConfigurationValue" associative="true" description="Import job configuration values as {stepKey: {configurationKey: value}}."/>
+    </transfer>
+
+    <transfer name="ExportStepRequest" strict="true">
+        <property name="rows" type="array" singular="row"/>
+        <property name="columns" type="array" singular="column"/>
+        <property name="importJobConfiguration" type="array" singular="importJobConfigurationValue" associative="true" description="Import job configuration values as {stepKey: {configurationKey: value}}."/>
+    </transfer>
+
+    <transfer name="ImportStepConfigurationCriteria" strict="true">
+        <property name="importStepConfigurationConditions" type="ImportStepConfigurationConditions"/>
+    </transfer>
+
+    <transfer name="ImportStepConfigurationConditions" strict="true">
+        <property name="importType" type="string"/>
+    </transfer>
+
+    <transfer name="ImportStepConfigurationCollection" strict="true">
+        <property name="dataExchangeStepConfigurationCollections" type="DataExchangeStepConfigurationCollection[]" singular="dataExchangeStepConfigurationCollection"/>
+    </transfer>
+
+    <transfer name="DataExchangeStepConfigurationCollection" strict="true">
+        <property name="stepKey" type="string"/>
+        <property name="stepName" type="string"/>
+        <property name="stepDescription" type="string"/>
+        <property name="configurations" type="DataExchangeStepConfiguration[]" singular="configuration"/>
+    </transfer>
+
+    <transfer name="DataExchangeStepConfiguration" strict="true">
+        <property name="configurationKey" type="string"/>
+        <property name="configurationName" type="string"/>
+        <property name="configurationDescription" type="string"/>
+        <property name="configurationType" type="string"/>
+        <property name="isConfigurationRequired" type="bool"/>
+        <property name="defaultConfigurationOption" type="DataExchangeStepConfigurationOption"/>
+        <property name="configurationOptions" type="DataExchangeStepConfigurationOption[]" singular="configurationOption"/>
+        <property name="optionsDataSourceUrl" type="string" description="For configurationType autocomplete: URL of a select2 suggest endpoint ({results: [{id, text}]}) the Back Office searches the value with."/>
+    </transfer>
+
+    <transfer name="DataExchangeStepConfigurationOption" strict="true">
+        <property name="value" type="string"/>
+        <property name="label" type="string"/>
+        <property name="description" type="string"/>
     </transfer>
 
     <transfer name="ImportStepResponse" strict="true">
@@ -184,10 +269,16 @@
 
     <transfer name="Error">
         <property name="message" type="string"/>
+        <property name="entityIdentifier" type="string"/>
     </transfer>
 
     <transfer name="EventEntity">
         <property name="id" type="int"/>
+    </transfer>
+
+    <transfer name="FileSystemQuery">
+        <property name="fileSystemName" type="string"/>
+        <property name="path" type="string"/>
     </transfer>
 
     <transfer name="FileSystemStream">
@@ -206,6 +297,22 @@
         <property name="fileSystemName" type="string"/>
         <property name="content" type="string"/>
         <property name="config" type="array" singular="config"/>
+    </transfer>
+
+    <transfer name="DataImporterConfiguration">
+        <property name="readerConfiguration" type="DataImporterReaderConfiguration"/>
+    </transfer>
+
+    <transfer name="DataImporterReaderConfiguration">
+    </transfer>
+
+    <transfer name="DataImporterDataSourceConfiguration">
+        <property name="importType" type="string"/>
+        <property name="fileName" type="string"/>
+        <property name="moduleName" type="string"/>
+    </transfer>
+
+    <transfer name="DataImporterReport">
     </transfer>
 
 </transfers>

@@ -24,12 +24,14 @@ class DemoCsvImportSchemaPlugin implements ImportSchemaPluginInterface, ExportSc
     /**
      * @param array<\Spryker\Zed\DataExchangeExtension\Dependency\Plugin\ImportStepInterface> $importSteps
      * @param array<\Spryker\Zed\DataExchangeExtension\Dependency\Plugin\ExportStepInterface> $exportSteps
+     * @param array<int, array<string, mixed>>|null $schema
      */
     public function __construct(
         protected array $importSteps = [],
         protected ?ColumnPlaceholderProviderInterface $placeholderProvider = null,
         protected ?ExportDataProviderInterface $exportDataProvider = null,
         protected array $exportSteps = [],
+        protected ?array $schema = null,
     ) {
     }
 
@@ -51,7 +53,7 @@ class DemoCsvImportSchemaPlugin implements ImportSchemaPluginInterface, ExportSc
      */
     public function getSchema(): array
     {
-        return [
+        return $this->schema ?? [
             ['property_name_in_file' => 'sku', 'system_property_name' => 'sku'],
             ['property_name_in_file' => 'name.{locale}', 'system_property_name' => 'name.{locale}'],
         ];

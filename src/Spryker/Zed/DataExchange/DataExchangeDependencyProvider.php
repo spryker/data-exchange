@@ -40,6 +40,7 @@ class DataExchangeDependencyProvider extends AbstractBundleDependencyProvider
     public function provideBusinessLayerDependencies(Container $container): Container
     {
         $container = parent::provideBusinessLayerDependencies($container);
+        $container = $this->addUtilEncodingService($container);
         $container = $this->addFileSystemService($container);
         $container = $this->addEventFacade($container);
         $container = $this->addImportSchemaPlugins($container);

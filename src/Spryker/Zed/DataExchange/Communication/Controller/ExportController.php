@@ -9,13 +9,14 @@ declare(strict_types=1);
 
 namespace Spryker\Zed\DataExchange\Communication\Controller;
 
-use Generated\Shared\Transfer\FileSystemStreamTransfer;
 use Generated\Shared\Transfer\ImportJobConditionsTransfer;
 use Generated\Shared\Transfer\ImportJobCriteriaTransfer;
+use Generated\Shared\Transfer\ImportJobExportResultTransfer;
+use Spryker\Service\FileSystemExtension\Dependency\Exception\FileSystemStreamException;
+use Spryker\Shared\Log\LoggerTrait;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpFoundation\StreamedResponse;
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
  * @method \Spryker\Zed\DataExchange\Communication\DataExchangeCommunicationFactory getFactory()
@@ -23,7 +24,13 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  */
 class ExportController extends AbstractImportJobController
 {
-    protected const string CONTENT_TYPE_CSV = 'text/csv';
+    use LoggerTrait;
+
+    protected const string ROUTE_EXPORT_INDEX = '/data-exchange/export';
+
+    protected const string ERROR_MESSAGE_EXPORT_FILE_NOT_READABLE = 'The export file could not be read. Please check the file system configuration.';
+
+    protected const string LOG_MESSAGE_EXPORT_FILE_NOT_READABLE = 'The export file "%s" could not be read: %s';
 
     /**
      * @return array<string, mixed>
@@ -50,26 +57,30 @@ class ExportController extends AbstractImportJobController
         $exportResult = $this->getFacade()->exportData($criteria);
 
         if ($exportResult->getIsSuccessful() !== true) {
-            throw new NotFoundHttpException(sprintf(static::ERROR_MESSAGE_IMPORT_JOB_NOT_FOUND, $importJobReference));
+            return $this->redirectToExportIndexWithErrors($exportResult);
         }
 
         $fileInfo = $exportResult->getFileInfoOrFail();
-        $fileSystemService = $this->getFactory()->getFileSystemService();
 
-        $fileSystemStreamTransfer = (new FileSystemStreamTransfer())
-            ->setFileSystemName($fileInfo->getFileSystemNameOrFail())
-            ->setPath($fileInfo->getStoredPathOrFail());
+        try {
+            return $this->getFactory()->createImportJobRunFileDownloader()->createFileDownloadResponse($fileInfo);
+        } catch (FileSystemStreamException $fileSystemStreamException) {
+            $this->getLogger()->error(
+                sprintf(static::LOG_MESSAGE_EXPORT_FILE_NOT_READABLE, $fileInfo->getStoredPathOrFail(), $fileSystemStreamException->getMessage()),
+                ['exception' => $fileSystemStreamException],
+            );
+            $this->addErrorMessage(static::ERROR_MESSAGE_EXPORT_FILE_NOT_READABLE);
 
-        $stream = $fileSystemService->readStream($fileSystemStreamTransfer);
+            return $this->redirectResponse(static::ROUTE_EXPORT_INDEX);
+        }
+    }
 
-        $response = new StreamedResponse(static function () use ($stream): void {
-            fpassthru($stream);
-            fclose($stream);
-        });
+    protected function redirectToExportIndexWithErrors(ImportJobExportResultTransfer $importJobExportResultTransfer): RedirectResponse
+    {
+        foreach ($importJobExportResultTransfer->getErrors() as $errorTransfer) {
+            $this->addErrorMessage($errorTransfer->getMessageOrFail());
+        }
 
-        $response->headers->set('Content-Type', $fileInfo->getContentType() ?? static::CONTENT_TYPE_CSV);
-        $response->headers->set('Content-Disposition', sprintf('attachment; filename="%s"', $fileInfo->getOriginalFileNameOrFail()));
-
-        return $response;
+        return $this->redirectResponse(static::ROUTE_EXPORT_INDEX);
     }
 }

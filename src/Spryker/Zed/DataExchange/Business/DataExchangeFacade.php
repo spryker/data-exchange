@@ -21,6 +21,8 @@ use Generated\Shared\Transfer\ImportJobRunCriteriaTransfer;
 use Generated\Shared\Transfer\ImportJobRunDeleteResponseTransfer;
 use Generated\Shared\Transfer\ImportJobRunErrorCollectionResponseTransfer;
 use Generated\Shared\Transfer\ImportJobRunErrorCriteriaTransfer;
+use Generated\Shared\Transfer\ImportStepConfigurationCollectionTransfer;
+use Generated\Shared\Transfer\ImportStepConfigurationCriteriaTransfer;
 use Spryker\Zed\Kernel\Business\AbstractFacade;
 
 /**
@@ -108,5 +110,18 @@ class DataExchangeFacade extends AbstractFacade implements DataExchangeFacadeInt
     public function pruneImportJobRuns(ImportJobRunCriteriaTransfer $importJobRunCriteriaTransfer): ImportJobRunDeleteResponseTransfer
     {
         return $this->getFactory()->createImportJobRunPruner()->pruneImportJobRuns($importJobRunCriteriaTransfer);
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * @api
+     */
+    public function getImportStepConfigurationCollection(
+        ImportStepConfigurationCriteriaTransfer $importStepConfigurationCriteriaTransfer
+    ): ImportStepConfigurationCollectionTransfer {
+        return $this->getFactory()
+            ->createImportStepConfigurationReader()
+            ->getImportStepConfigurationCollection($importStepConfigurationCriteriaTransfer);
     }
 }

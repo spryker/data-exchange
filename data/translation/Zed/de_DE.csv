@@ -8,10 +8,8 @@ Export,Exportieren
 "Import Jobs",Import-Jobs
 "Create Import Job","Import-Job erstellen"
 Save,Speichern
-"Import Runs",Import-Durchläufe
 "Create Run","Durchlauf erstellen"
 "Upload CSV","CSV hochladen"
-"Back to Runs","Zurück zu Durchläufen"
 "Step 1: Download Template","Schritt 1: Vorlage herunterladen"
 "Download the CSV template with all required column headers.","Laden Sie die CSV-Vorlage mit allen erforderlichen Spaltenüberschriften herunter."
 "Download CSV Template","CSV-Vorlage herunterladen"
@@ -45,7 +43,6 @@ Description,Beschreibung
 "Pending Runs","Ausstehende Läufe"
 "Failed Runs","Fehlgeschlagene Läufe"
 Actions,Aktionen
-Runs,Läufe
 Processed,Verarbeitet
 Successful,Erfolgreich
 Failed,Fehlgeschlagen
@@ -65,3 +62,21 @@ data_exchange.import_job_run.status.processing,"In Bearbeitung"
 data_exchange.import_job_run.status.done,Abgeschlossen
 data_exchange.import_job_run.status.failed,Fehlgeschlagen
 data_exchange.import_job_run.status.imported_with_errors,"Mit Fehlern importiert"
+"Job Configuration",Job-Konfiguration
+"Not set","Nicht gesetzt"
+General,Allgemein
+Options,Optionen
+"The options of this import type could not be loaded.","Die Optionen dieses Importtyps konnten nicht geladen werden."
+"%label% (%description%)","%label% (%description%)"
+View,Ansicht
+"View Import Job","Import-Job ansehen"
+"View Import Job: %name%","Import-Job ansehen: %name%"
+"Run history",Durchlauf-Historie
+"Back to Job","Zurück zum Job"
+"Set when the job was created and can't be changed","Beim Anlegen des Jobs festgelegt, kann nicht geändert werden"
+"Download %name%","%name% herunterladen"
+"This file is no longer available. It was deleted after the retention period.","Diese Datei ist nicht mehr verfügbar. Sie wurde nach Ablauf der Aufbewahrungsfrist gelöscht."
+"The original file of import run %id% is no longer available.","Die Originaldatei des Import-Durchlaufs %id% ist nicht mehr verfügbar."
+"The original file of import run %id% could not be read. Try again later.","Die Originaldatei des Import-Durchlaufs %id% konnte nicht gelesen werden. Versuchen Sie es später erneut."
+"The export file could not be stored. Please check the file system configuration.","Die Exportdatei konnte nicht gespeichert werden. Bitte prüfen Sie die Dateisystem-Konfiguration."
+"The export file could not be read. Please check the file system configuration.","Die Exportdatei konnte nicht gelesen werden. Bitte prüfen Sie die Dateisystem-Konfiguration."

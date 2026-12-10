@@ -9,36 +9,26 @@ declare(strict_types=1);
 
 namespace Spryker\Zed\DataExchange\Business\ImportJobRun\Mapper;
 
+use Generated\Shared\Transfer\ImportCsvHeaderMapTransfer;
+use Spryker\Zed\DataExchangeExtension\Dependency\Plugin\ImportSchemaPluginInterface;
+
 interface CsvHeaderMapperInterface
 {
-    /**
-     * Builds exact and pattern-based mapping rules from the schema definition.
-     *
-     * @param array<int, array<string, mixed>> $schema
-     */
-    public function buildMappingRulesFromSchema(array $schema): void;
+    public const string PATTERN_RULE_KEY_REGEX = 'regex';
+
+    public const string PATTERN_RULE_KEY_PLACEHOLDERS = 'placeholders';
+
+    public const string PATTERN_RULE_KEY_SYSTEM_TEMPLATE = 'systemTemplate';
 
     /**
-     * Resolves actual CSV file headers against schema rules.
-     * Must be called once with the CSV header row before mapRow.
-     *
      * @param array<string> $fileHeaders
      */
-    public function mapHeaders(array $fileHeaders): void;
+    public function mapColumns(ImportSchemaPluginInterface $schemaPlugin, array $fileHeaders): ImportCsvHeaderMapTransfer;
 
     /**
-     * Replaces CSV file header keys with system property names.
-     *
      * @param array<string, string> $row
      *
      * @return array<string, string>
      */
-    public function mapRow(array $row): array;
-
-    /**
-     * Returns the reverse mapping (system name → file header name).
-     *
-     * @return array<string, string>
-     */
-    public function getReverseMap(): array;
+    public function mapRow(array $row, ImportCsvHeaderMapTransfer $importCsvHeaderMapTransfer): array;
 }

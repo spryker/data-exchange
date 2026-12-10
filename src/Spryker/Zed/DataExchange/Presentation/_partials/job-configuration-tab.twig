@@ -1,0 +1,13 @@
+{% embed '@Gui/Tabs/tab-variants.twig' with {
+    trigger: '#' ~ form.type.vars.id,
+    value: form.type.vars.value,
+    url: url('/data-exchange/job/configuration'),
+    urlParameter: constant('Spryker\\Zed\\DataExchange\\Communication\\Controller\\JobController::PARAM_TYPE'),
+    errorMessage: 'The options of this import type could not be loaded.',
+} %}
+    {% block content %}
+        {% include '@DataExchange/_partials/job-configuration-fields.twig' with {
+            configurationFormView: form.configuration,
+        } only %}
+    {% endblock %}
+{% endembed %}

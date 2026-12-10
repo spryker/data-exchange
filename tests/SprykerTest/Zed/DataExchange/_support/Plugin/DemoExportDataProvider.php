@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace SprykerTest\Zed\DataExchange\Plugin;
 
+use Generated\Shared\Transfer\ExportDataProviderRequestTransfer;
 use Spryker\Zed\DataExchangeExtension\Dependency\Plugin\ExportDataProviderInterface;
 
 class DemoExportDataProvider implements ExportDataProviderInterface
@@ -23,18 +24,18 @@ class DemoExportDataProvider implements ExportDataProviderInterface
     /**
      * {@inheritDoc}
      */
-    public function getBatch(array $columns, int $limit, int $lastId = 0): array
+    public function getBatch(ExportDataProviderRequestTransfer $exportDataProviderRequestTransfer): array
     {
         $batch = [];
 
         foreach ($this->rows as $cursorId => $row) {
-            if ($cursorId <= $lastId) {
+            if ($cursorId <= $exportDataProviderRequestTransfer->getCursorOrFail()) {
                 continue;
             }
 
             $batch[] = [static::INTERNAL_COLUMN_CURSOR_ID => (string)$cursorId] + $row;
 
-            if (count($batch) === $limit) {
+            if (count($batch) === $exportDataProviderRequestTransfer->getLimitOrFail()) {
                 break;
             }
         }

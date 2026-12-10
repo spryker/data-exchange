@@ -1,0 +1,40 @@
+{% form_theme configurationFormView '@DataExchange/_partials/import-job-configuration-form-theme.twig' %}
+
+{% set stepKeys = configurationFormView.children | keys %}
+
+{% if stepKeys is not empty or configurationFormView.vars.errors | length > 0 %}
+    <div data-qa="import-job-configuration">
+        {% if configurationFormView.vars.errors | length > 0 %}
+            <div class="alert alert-danger" role="alert">
+                <ul class="list-unstyled mb-0">
+                    {% for error in configurationFormView.vars.errors %}
+                        <li>{{ error.message | trans }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        {% endif %}
+
+        {% for stepKey in stepKeys %}
+            {% set stepFormView = configurationFormView[stepKey] %}
+            {% set stepAttributes = stepFormView.vars.attr %}
+            {% set fieldNames = stepFormView.children | keys %}
+
+            <section class="{{ loop.last ? '' : 'mb-4' }}" data-qa="import-job-configuration-step-{{ stepKey }}">
+                {% if stepAttributes['data-step-name'] %}
+                    <h3 class="h5 fw-semibold mb-1">{{ stepAttributes['data-step-name'] | trans }}</h3>
+                {% endif %}
+                {% if stepAttributes['data-step-description'] %}
+                    <p class="text-body-secondary mb-3">{{ stepAttributes['data-step-description'] | trans }}</p>
+                {% endif %}
+
+                {% for fieldName in fieldNames %}
+                    {{ form_row(stepFormView[fieldName], { is_last_field: loop.last }) }}
+                {% endfor %}
+            </section>
+
+            {% do stepFormView.setRendered() %}
+        {% endfor %}
+    </div>
+{% endif %}
+
+{% do configurationFormView.setRendered() %}

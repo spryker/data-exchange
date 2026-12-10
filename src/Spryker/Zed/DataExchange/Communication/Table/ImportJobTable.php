@@ -43,9 +43,17 @@ class ImportJobTable extends AbstractTable
 
     protected const string COL_ACTIONS = 'actions';
 
-    protected const string ROUTE_RUN_INDEX = '/data-exchange/run/index';
+    /**
+     * @uses \Spryker\Zed\DataExchange\Communication\Controller\JobController::viewAction()
+     */
+    protected const string ROUTE_JOB_VIEW = '/data-exchange/job/view';
 
     protected const string ROUTE_RUN_CREATE = '/data-exchange/run/create';
+
+    /**
+     * @uses \Spryker\Zed\DataExchange\Communication\Controller\JobController::PARAM_ID_IMPORT_JOB
+     */
+    protected const string PARAM_ID_IMPORT_JOB = 'idImportJob';
 
     public function __construct(
         protected SpyImportJobQuery $query,
@@ -185,10 +193,10 @@ class ImportJobTable extends AbstractTable
         $idJob = $item[static::COL_ID];
         $reference = $item[static::COL_REFERENCE];
 
-        $runsUrl = Url::generate(static::ROUTE_RUN_INDEX, ['idImportJob' => $idJob]);
+        $viewUrl = Url::generate(static::ROUTE_JOB_VIEW, [static::PARAM_ID_IMPORT_JOB => $idJob]);
         $createRunUrl = Url::generate(static::ROUTE_RUN_CREATE, ['importJobReference' => $reference]);
 
-        return $this->generateViewButton((string)$runsUrl, 'Runs')
+        return $this->generateViewButton((string)$viewUrl, 'View')
             . ' '
             . $this->generateCreateButton((string)$createRunUrl, 'Create Run');
     }

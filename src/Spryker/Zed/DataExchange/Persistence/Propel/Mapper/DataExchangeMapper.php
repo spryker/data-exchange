@@ -48,6 +48,7 @@ class DataExchangeMapper
     {
         $transfer->fromArray($entity->toArray(), true);
         $transfer->setDefinition((array)($this->utilEncodingService->decodeJson($entity->getDefinition(), true) ?? []));
+        $transfer->setConfiguration($this->decodeImportJobConfiguration($entity->getConfiguration()));
 
         return $transfer;
     }
@@ -55,11 +56,32 @@ class DataExchangeMapper
     public function mapImportJobTransferToEntity(ImportJobTransfer $importJobTransfer, SpyImportJob $entity): SpyImportJob
     {
         $data = $importJobTransfer->modifiedToArrayNotRecursiveCamelCased();
-        unset($data['definition']);
+        unset($data[ImportJobTransfer::DEFINITION], $data[ImportJobTransfer::CONFIGURATION]);
         $entity->fromArray($data);
         $entity->setDefinition((string)$this->utilEncodingService->encodeJson($importJobTransfer->getDefinition()));
 
         return $entity;
+    }
+
+    public function mapImportJobTransferConfigurationToEntity(ImportJobTransfer $importJobTransfer, SpyImportJob $entity): SpyImportJob
+    {
+        if ($importJobTransfer->getConfiguration() === []) {
+            return $entity->setConfiguration(null);
+        }
+
+        return $entity->setConfiguration((string)$this->utilEncodingService->encodeJson($importJobTransfer->getConfiguration()));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function decodeImportJobConfiguration(?string $configuration): array
+    {
+        if ($configuration === null || $configuration === '') {
+            return [];
+        }
+
+        return (array)($this->utilEncodingService->decodeJson($configuration, true) ?? []);
     }
 
     /**

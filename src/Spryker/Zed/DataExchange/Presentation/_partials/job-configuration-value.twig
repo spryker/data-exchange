@@ -1,0 +1,11 @@
+{% if jobConfiguration.value is null %}
+    {{ 'Not set' | trans }}
+{% elseif jobConfiguration.label %}
+    {% if jobConfiguration.description %}
+        {{ '%label% (%description%)' | trans({'%label%': jobConfiguration.label | trans, '%description%': jobConfiguration.description | trans}) }}
+    {% else %}
+        {{ jobConfiguration.label | trans }}
+    {% endif %}
+{% else %}
+    {{ jobConfiguration.value }}
+{% endif %}

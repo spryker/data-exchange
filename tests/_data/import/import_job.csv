@@ -1,0 +1,4 @@
+reference,type,name,description,definition,configuration
+demo-csv-seeded,demo-csv,Demo CSV,Seeded by the demo data import.,,
+demo-csv-seeded-without-description,demo-csv,Demo CSV without description,,,
+demo-csv-seeded-with-mapping,demo-csv,Demo CSV with mapping,Custom column mapping.,"[{""property_name_in_file"":""Article number"",""system_property_name"":""sku""}]",

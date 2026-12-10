@@ -10,10 +10,14 @@ declare(strict_types=1);
 namespace Spryker\Zed\DataExchange\Business\Export\Exporter;
 
 use Generated\Shared\Transfer\ErrorTransfer;
+use Generated\Shared\Transfer\ExportDataProviderRequestTransfer;
+use Generated\Shared\Transfer\ExportStepRequestTransfer;
 use Generated\Shared\Transfer\ImportJobCriteriaTransfer;
 use Generated\Shared\Transfer\ImportJobExportResultTransfer;
 use Generated\Shared\Transfer\ImportJobRunFileInfoTransfer;
 use Generated\Shared\Transfer\ImportJobTransfer;
+use Spryker\Service\FileSystemExtension\Dependency\Exception\FileSystemStreamException;
+use Spryker\Shared\Log\LoggerTrait;
 use Spryker\Zed\DataExchange\Business\Export\ColumnResolver\ExportColumnResolverInterface;
 use Spryker\Zed\DataExchange\Business\Export\Writer\ExportFileWriterInterface;
 use Spryker\Zed\DataExchange\Business\SchemaPlugin\SchemaPluginResolverInterface;
@@ -25,11 +29,17 @@ use Spryker\Zed\DataExchangeExtension\Dependency\Plugin\SchemaPluginInterface;
 
 class Exporter implements ExporterInterface
 {
+    use LoggerTrait;
+
     protected const string ERROR_MESSAGE_IMPORT_JOB_NOT_FOUND = 'No import job matches the given export criteria.';
 
     protected const string ERROR_MESSAGE_SCHEMA_PLUGIN_NOT_FOUND = 'No schema plugin found for job type "%s".';
 
     protected const string ERROR_MESSAGE_EXPORT_SCHEMA_PLUGIN_NOT_FOUND = 'No export schema plugin found for job type "%s".';
+
+    protected const string ERROR_MESSAGE_EXPORT_FILE_NOT_STORED = 'The export file could not be stored. Please check the file system configuration.';
+
+    protected const string LOG_MESSAGE_EXPORT_FILE_NOT_STORED = 'The export file of job type "%s" could not be stored: %s';
 
     public function __construct(
         protected DataExchangeRepositoryInterface $repository,
@@ -63,7 +73,7 @@ class Exporter implements ExporterInterface
             return $this->createErrorResult(sprintf(static::ERROR_MESSAGE_SCHEMA_PLUGIN_NOT_FOUND, $importJob->getTypeOrFail()));
         }
 
-        return $this->createSuccessResult($importJob, $this->resolveColumnHeaders($importJob, $schemaPlugin));
+        return $this->createSuccessResult($importJob, $this->resolveColumnHeaders($schemaPlugin));
     }
 
     protected function exportWithData(ImportJobTransfer $importJob): ImportJobExportResultTransfer
@@ -74,8 +84,18 @@ class Exporter implements ExporterInterface
             return $this->createErrorResult(sprintf(static::ERROR_MESSAGE_EXPORT_SCHEMA_PLUGIN_NOT_FOUND, $importJob->getTypeOrFail()));
         }
 
-        $columnHeaders = $this->resolveColumnHeaders($importJob, $schemaPlugin);
-        $fileInfo = $this->executeBatchExport($schemaPlugin, $columnHeaders, $importJob->getTypeOrFail());
+        $columnHeaders = $this->resolveColumnHeaders($schemaPlugin);
+
+        try {
+            $fileInfo = $this->executeBatchExport($schemaPlugin, $columnHeaders, $importJob);
+        } catch (FileSystemStreamException $fileSystemStreamException) {
+            $this->getLogger()->error(
+                sprintf(static::LOG_MESSAGE_EXPORT_FILE_NOT_STORED, $importJob->getTypeOrFail(), $fileSystemStreamException->getMessage()),
+                ['exception' => $fileSystemStreamException],
+            );
+
+            return $this->createErrorResult(static::ERROR_MESSAGE_EXPORT_FILE_NOT_STORED);
+        }
 
         return $this->createSuccessResult($importJob, $columnHeaders)->setFileInfo($fileInfo);
     }
@@ -101,10 +121,10 @@ class Exporter implements ExporterInterface
     /**
      * @return array<string>
      */
-    protected function resolveColumnHeaders(ImportJobTransfer $importJobTransfer, SchemaPluginInterface $schemaPlugin): array
+    protected function resolveColumnHeaders(SchemaPluginInterface $schemaPlugin): array
     {
         return $this->exportColumnResolver->resolveColumnHeaders(
-            $importJobTransfer,
+            $schemaPlugin->getSchema(),
             $schemaPlugin->getPlaceholderProvider()->getPlaceholderValues(),
         );
     }
@@ -124,39 +144,44 @@ class Exporter implements ExporterInterface
     protected function executeBatchExport(
         ExportSchemaPluginInterface $schemaPlugin,
         array $columns,
-        string $jobType,
+        ImportJobTransfer $importJobTransfer,
     ): ImportJobRunFileInfoTransfer {
+        $exportStepRequestTransfer = (new ExportStepRequestTransfer())
+            ->setColumns($columns)
+            ->setImportJobConfiguration($importJobTransfer->getConfiguration());
+
         try {
             $this->exportFileWriter->openFile($columns);
-            $this->writeAllBatches($schemaPlugin, $columns);
+            $this->writeAllBatches($schemaPlugin, $exportStepRequestTransfer);
 
-            return $this->exportFileWriter->closeAndStore($jobType);
+            return $this->exportFileWriter->closeAndStore($importJobTransfer->getTypeOrFail());
         } finally {
             $this->exportFileWriter->abort();
         }
     }
 
-    /**
-     * @param array<string> $columns
-     */
-    protected function writeAllBatches(ExportSchemaPluginInterface $schemaPlugin, array $columns): void
+    protected function writeAllBatches(ExportSchemaPluginInterface $schemaPlugin, ExportStepRequestTransfer $exportStepRequestTransfer): void
     {
+        $columns = $exportStepRequestTransfer->getColumns();
         $dataProvider = $schemaPlugin->getExportDataProvider();
         $exportSteps = $schemaPlugin->getExportSteps();
-        $batchSize = $this->config->getExportCsvBatchSize();
-        $lastId = 0;
+        $exportDataProviderRequestTransfer = (new ExportDataProviderRequestTransfer())
+            ->setColumns($columns)
+            ->setLimit($this->config->getExportCsvBatchSize())
+            ->setCursor(0)
+            ->setImportJobConfiguration($exportStepRequestTransfer->getImportJobConfiguration());
 
         while (true) {
-            $seedRows = $dataProvider->getBatch($columns, $batchSize, $lastId);
+            $seedRows = $dataProvider->getBatch($exportDataProviderRequestTransfer);
 
             if ($seedRows === []) {
                 return;
             }
 
-            $lastId = (int)$seedRows[array_key_last($seedRows)][ExportDataProviderInterface::INTERNAL_COLUMN_CURSOR_ID];
+            $exportDataProviderRequestTransfer->setCursor((int)$seedRows[array_key_last($seedRows)][ExportDataProviderInterface::INTERNAL_COLUMN_CURSOR_ID]);
 
             foreach ($exportSteps as $step) {
-                $seedRows = $step->exportRows($seedRows, $columns);
+                $seedRows = $step->exportRows($exportStepRequestTransfer->setRows($seedRows));
             }
 
             $this->exportFileWriter->writeBatch($seedRows, $columns);

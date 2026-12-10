@@ -1,0 +1,77 @@
+{% extends '@Gui/Layout/layout.twig' %}
+
+{% set widget_title = 'View Import Job: %name%' | trans({'%name%': importJob.name}) %}
+
+{% block head_title widget_title %}
+{% block section_title widget_title %}
+
+{% block action %}
+    {{ backActionButton(url('/data-exchange/job/index'), 'Back to Jobs' | trans) }}
+    {{ createActionButton(url('/data-exchange/run/create', {importJobReference: importJob.reference}), 'Create Run' | trans) }}
+{% endblock %}
+
+{% block content %}
+    {% embed '@Gui/Partials/widget.twig' with { widget_title: 'General' | trans } %}
+        {% block widget_content %}
+            <table class="table mb-0" data-qa="import-job-general">
+                <tr>
+                    <th scope="row" class="w-25">{{ 'Name' | trans }}</th>
+                    <td data-qa="import-job-name">{{ importJob.name }}</td>
+                </tr>
+                <tr>
+                    <th scope="row">{{ 'Reference' | trans }}</th>
+                    <td data-qa="import-job-reference">{{ importJob.reference }}</td>
+                </tr>
+                <tr>
+                    <th scope="row">{{ 'Type' | trans }}</th>
+                    <td data-qa="import-job-type">{{ importJob.type }}</td>
+                </tr>
+                <tr>
+                    <th scope="row">{{ 'Description' | trans }}</th>
+                    <td data-qa="import-job-description">{{ importJob.description ?: '-' }}</td>
+                </tr>
+            </table>
+        {% endblock %}
+    {% endembed %}
+
+    {% if configurationSections is not empty %}
+        {% embed '@Gui/Partials/widget.twig' %}
+            {% block widget_title %}
+                <h5 data-qa="import-job-options-title">
+                    {{ 'Options' | trans }}
+                    {% include '@DataExchange/_partials/info-tooltip.twig' with {
+                        hint: "Set when the job was created and can't be changed" | trans,
+                        qa: 'import-job-options-hint'
+                    } only %}
+                </h5>
+            {% endblock %}
+            {% block widget_content %}
+                <div data-qa="import-job-options">
+                    {% for section in configurationSections %}
+                        <section class="{{ loop.last ? '' : 'mb-4' }}" data-qa="import-job-options-section-{{ section.stepKey }}">
+                            <h6 class="text-uppercase text-body-secondary fw-medium mb-2" data-qa="import-job-options-section-name">{{ (section.stepName ?: section.stepKey) | trans }}</h6>
+                            <table class="table mb-0">
+                                {% for jobConfiguration in section.configurations %}
+                                    <tr data-qa="import-job-option">
+                                        <th scope="row" class="w-25" data-qa="import-job-option-name">{{ jobConfiguration.configurationName | trans }}</th>
+                                        <td data-qa="import-job-option-value">
+                                            {% include '@DataExchange/_partials/job-configuration-value.twig' with { jobConfiguration: jobConfiguration } only %}
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </table>
+                        </section>
+                    {% endfor %}
+                </div>
+            {% endblock %}
+        {% endembed %}
+    {% endif %}
+
+    {% embed '@Gui/Partials/widget.twig' with { widget_title: 'Run history' | trans } %}
+        {% block widget_content %}
+            <div data-qa="import-job-run-history">
+                {{ runTable | raw }}
+            </div>
+        {% endblock %}
+    {% endembed %}
+{% endblock %}

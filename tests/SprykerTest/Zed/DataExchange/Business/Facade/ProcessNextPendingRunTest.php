@@ -14,6 +14,8 @@ use Codeception\Test\Unit;
 use DateTime;
 use DateTimeZone;
 use Generated\Shared\Transfer\EventEntityTransfer;
+use Generated\Shared\Transfer\ImportJobConditionsTransfer;
+use Generated\Shared\Transfer\ImportJobCriteriaTransfer;
 use Generated\Shared\Transfer\ImportJobRunCollectionTransfer;
 use Generated\Shared\Transfer\ImportJobRunConditionsTransfer;
 use Generated\Shared\Transfer\ImportJobRunCriteriaTransfer;
@@ -23,6 +25,8 @@ use Generated\Shared\Transfer\ImportJobRunErrorTransfer;
 use Generated\Shared\Transfer\ImportJobRunTransfer;
 use Generated\Shared\Transfer\ImportJobTransfer;
 use Generated\Shared\Transfer\ImportPublishEventTransfer;
+use Generated\Shared\Transfer\ImportStepErrorTransfer;
+use Generated\Shared\Transfer\ImportStepRequestTransfer;
 use Generated\Shared\Transfer\ImportStepResponseTransfer;
 use Generated\Shared\Transfer\PaginationTransfer;
 use Orm\Zed\DataExchange\Persistence\Map\SpyImportJobRunTableMap;
@@ -36,19 +40,23 @@ use Spryker\Zed\DataExchange\Business\ImportJobRun\Claimer\ImportJobRunClaimer;
 use Spryker\Zed\DataExchange\Business\ImportJobRun\Importer\ImportJobRunImporter;
 use Spryker\Zed\DataExchange\Business\ImportJobRun\Manager\ImportJobRunManager;
 use Spryker\Zed\DataExchange\Business\ImportJobRun\Writer\ExhaustedImportJobRunWriter;
+use Spryker\Zed\DataExchange\Business\ImportJobRun\Writer\ImportJobRunProgressWriter;
 use Spryker\Zed\DataExchange\DataExchangeDependencyProvider;
 use Spryker\Zed\DataExchange\Persistence\DataExchangeEntityManager;
 use Spryker\Zed\DataExchange\Persistence\DataExchangeEntityManagerInterface;
 use Spryker\Zed\DataExchange\Persistence\DataExchangeRepository;
 use Spryker\Zed\DataExchange\Persistence\DataExchangeRepositoryInterface;
+use Spryker\Zed\DataExchangeExtension\Dependency\Plugin\ColumnPlaceholderProviderInterface;
 use Spryker\Zed\DataExchangeExtension\Dependency\Plugin\ImportPostProcessorPluginInterface;
 use Spryker\Zed\DataExchangeExtension\Dependency\Plugin\ImportPreProcessorPluginInterface;
 use Spryker\Zed\DataExchangeExtension\Dependency\Plugin\ImportStepInterface;
 use Spryker\Zed\Event\Business\EventFacadeInterface;
 use Spryker\Zed\EventBehavior\EventBehaviorConfig;
 use SprykerTest\Zed\DataExchange\DataExchangeBusinessTester;
+use SprykerTest\Zed\DataExchange\Plugin\DemoColumnPlaceholderProvider;
 use SprykerTest\Zed\DataExchange\Plugin\DemoCsvImportSchemaPlugin;
 use SprykerTest\Zed\DataExchange\Plugin\DemoCsvImportStep;
+use SprykerTest\Zed\DataExchange\Plugin\DemoFormatConfigurationImportStep;
 use SprykerTest\Zed\DataExchange\Plugin\DemoPlainImportStep;
 use Stringable;
 use Throwable;
@@ -74,6 +82,13 @@ class ProcessNextPendingRunTest extends Unit
 
     protected const string RUN_LEVEL_ERROR_ROW_KEY = 'run';
 
+    protected const string REJECTED_FILE_PREFIX = 'The file was rejected, no rows were imported: ';
+
+    protected const array SCHEMA_WITH_REQUIRED_SKU = [
+        ['property_name_in_file' => 'sku', 'system_property_name' => 'sku', 'is_required' => true],
+        ['property_name_in_file' => 'name.{locale}', 'system_property_name' => 'name.{locale}'],
+    ];
+
     protected const string LIVE_WORKER = 'live-host:2';
 
     protected const string LIVE_WORKER_FINISHED_AT = '2026-01-01 10:00:00';
@@ -87,6 +102,8 @@ class ProcessNextPendingRunTest extends Unit
     protected const string TIME_ZONE_AHEAD_OF_LEASE_TIME_ZONE = 'Pacific/Kiritimati';
 
     protected const int ID_ENTITY_TOUCHED_BY_EVERY_ROW = 42;
+
+    protected const array IMPORT_JOB_CONFIGURATION = [DemoFormatConfigurationImportStep::STEP_KEY => [DemoFormatConfigurationImportStep::CONFIGURATION_KEY => DemoFormatConfigurationImportStep::OPTION_VALUE_SECOND]];
 
     protected const array CLAIMED_COLUMNS = ['status', 'claimed_by', 'lease_expires_at', 'attempt_count', 'import_started_at'];
 
@@ -126,10 +143,10 @@ class ProcessNextPendingRunTest extends Unit
     {
         // Arrange
         $importJobRun = $this->tester->havePendingImportJobRunWithCsvFile($this->rootDirectory, [
-            ['sku', 'name.de-DE', 'ignored column'],
-            ['sku-1', 'Name 1', 'x'],
-            ['sku-2', 'Name 2', 'y'],
-            ['sku-3', 'Name 3', 'z'],
+            ['sku', 'name.de-DE'],
+            ['sku-1', 'Name 1'],
+            ['sku-2', 'Name 2'],
+            ['sku-3', 'Name 3'],
         ]);
 
         // Act
@@ -152,17 +169,76 @@ class ProcessNextPendingRunTest extends Unit
                 4 => ['sku' => 'sku-3', 'name.de_de' => 'Name 3'],
             ]],
             $this->demoStep->getReceivedBatches(),
-            'Rows are keyed by file row number, headers mapped to system names and unknown columns dropped',
+            'Rows are keyed by file row number and headers are mapped to system names',
         );
         $this->assertSame(
             [['sku' => 'sku', 'name.de_de' => 'name.de-DE']],
             $this->demoStep->getReceivedPropertyNamesInFile(),
         );
         $this->assertSame(
+            [DemoCsvImportSchemaPlugin::TYPE],
+            $this->demoStep->getReceivedImportTypes(),
+            'Every batch tells the step the type of the job it runs for',
+        );
+        $this->assertSame(
             [$this->createExpectedTriggerBulkCall([2, 3, 4], 1)],
             $this->triggerBulkCalls,
         );
         $this->assertFalse(EventBehaviorConfig::isEventBehaviorDisabled());
+    }
+
+    public function testPassesTheJobConfigurationToEveryBatch(): void
+    {
+        // Arrange
+        $demoFormatConfigurationImportStep = new DemoFormatConfigurationImportStep();
+        $this->haveTwoBatchRunWithConfiguration($demoFormatConfigurationImportStep, static::IMPORT_JOB_CONFIGURATION);
+
+        // Act
+        $this->tester->getFacade()->processNextPendingRun();
+
+        // Assert
+        $this->assertSame([static::IMPORT_JOB_CONFIGURATION, static::IMPORT_JOB_CONFIGURATION], $demoFormatConfigurationImportStep->getReceivedImportJobConfigurations());
+    }
+
+    public function testPassesAnEmptyConfigurationForAJobCreatedBeforeConfigurationExisted(): void
+    {
+        // Arrange
+        $demoFormatConfigurationImportStep = new DemoFormatConfigurationImportStep();
+        $this->registerSchemaPlugin([$demoFormatConfigurationImportStep]);
+        $this->tester->havePendingImportJobRunWithCsvFile($this->rootDirectory, [['sku'], ['sku-1']]);
+
+        // Act
+        $this->tester->getFacade()->processNextPendingRun();
+
+        // Assert
+        $this->assertSame([[]], $demoFormatConfigurationImportStep->getReceivedImportJobConfigurations());
+    }
+
+    public function testPassesOnlyTheRowsTheFirstStepKeptInTheRequestToTheFollowingSteps(): void
+    {
+        // Arrange
+        $rowRemovingStep = $this->createMock(ImportStepInterface::class);
+        $rowRemovingStep->method('executeBatch')->willReturnCallback(static function (ImportStepRequestTransfer $importStepRequestTransfer): ImportStepResponseTransfer {
+            $rows = $importStepRequestTransfer->getRows();
+            unset($rows[2]);
+            $importStepRequestTransfer->setRows($rows);
+
+            return (new ImportStepResponseTransfer())
+                ->setIsSuccessful(false)
+                ->addError((new ImportStepErrorTransfer())->setCsvRowNumber(2)->setErrorMessage('Removed by the first step.'));
+        });
+        $this->registerSchemaPlugin([$rowRemovingStep, $this->demoStep]);
+        $importJobRun = $this->tester->havePendingImportJobRunWithCsvFile($this->rootDirectory, [['sku'], ['sku-1'], ['sku-2']]);
+
+        // Act
+        $this->tester->getFacade()->processNextPendingRun();
+
+        // Assert
+        $this->assertSame([[3 => ['sku' => 'sku-2']]], $this->demoStep->getReceivedBatches(), 'The following step receives only the rows the first step kept');
+        $importJobRun = $this->findRun($importJobRun->getIdImportJobRunOrFail());
+        $this->assertSame(2, $importJobRun->getNumberOfProcessedLines(), 'The batch is counted as read from the file');
+        $this->assertSame(1, $importJobRun->getNumberOfSuccessfullyProcessedLines());
+        $this->assertSame(1, $importJobRun->getNumberOfFailedLines(), 'The removed row is a failed line');
     }
 
     public function testDoesNothingWhenNoRunIsPending(): void
@@ -1354,7 +1430,7 @@ class ProcessNextPendingRunTest extends Unit
         $importJobRunImporter = $this->createImportJobRunImporterFailingToWriteErrors();
 
         // Act
-        $thrownException = $this->captureThrownException(fn () => $importJobRunImporter->importJobRun($this->findRun($importJobRun->getIdImportJobRunOrFail())));
+        $thrownException = $this->captureThrownException(fn () => $importJobRunImporter->importJobRun($this->findRun($importJobRun->getIdImportJobRunOrFail()), $this->findImportJob($importJobRun->getFkImportJobOrFail())));
 
         // Assert
         $this->assertInstanceOf(RuntimeException::class, $thrownException);
@@ -1417,6 +1493,25 @@ class ProcessNextPendingRunTest extends Unit
         $this->assertSame('Column count mismatch: expected 2 columns, got 1.', $errors[0]->getErrorMessage());
     }
 
+    public function testRecordsAColumnCountMismatchOfARowWithMoreValuesThanColumnsAfterTheLastBatch(): void
+    {
+        // Arrange
+        $importJobRun = $this->tester->havePendingImportJobRunWithCsvFile($this->rootDirectory, [['sku', 'name.en-US'], ['sku-1', 'Name 1', 'extra']]);
+
+        // Act
+        $this->tester->getFacade()->processNextPendingRun();
+
+        // Assert
+        $importJobRun = $this->findRun($importJobRun->getIdImportJobRunOrFail());
+        $this->assertSame(DataExchangeBusinessTester::STATUS_FAILED, $importJobRun->getStatus());
+        $this->assertSame(1, $importJobRun->getNumberOfFailedLines());
+
+        $errors = $this->findErrors($importJobRun->getIdImportJobRunOrFail());
+        $this->assertCount(1, $errors);
+        $this->assertSame(2, $errors[0]->getCsvRowNumber());
+        $this->assertSame('Column count mismatch: expected 2 columns, got 3.', $errors[0]->getErrorMessage());
+    }
+
     public function testSkipsBlankLinesAndKeepsTheRunDone(): void
     {
         // Arrange
@@ -1431,6 +1526,195 @@ class ProcessNextPendingRunTest extends Unit
         $this->assertSame(2, $importJobRun->getNumberOfProcessedLines());
         $this->assertSame(0, $importJobRun->getNumberOfFailedLines());
         $this->assertCount(0, $this->findErrors($importJobRun->getIdImportJobRunOrFail()));
+    }
+
+    public function testImportsAFileThatStartsWithAByteOrderMark(): void
+    {
+        // Arrange
+        $importJobRun = $this->tester->havePendingImportJobRunWithCsvFile($this->rootDirectory, [["\u{FEFF}sku", 'name.en-US'], ['sku-1', 'Name 1']]);
+
+        // Act
+        $this->tester->getFacade()->processNextPendingRun();
+
+        // Assert
+        $this->assertSame(DataExchangeBusinessTester::STATUS_DONE, $this->findRun($importJobRun->getIdImportJobRunOrFail())->getStatus());
+        $this->assertSame([[2 => ['sku' => 'sku-1', 'name.en_us' => 'Name 1']]], $this->demoStep->getReceivedBatches(), 'The byte-order mark is not part of the first column name');
+        $this->assertSame([['sku' => 'sku', 'name.en_us' => 'name.en-US']], $this->demoStep->getReceivedPropertyNamesInFile());
+    }
+
+    /**
+     * @dataProvider getHeadersNotSeparatedByCommas
+     */
+    public function testRejectsTheFileWhenTheHeaderIsNotSeparatedByCommas(string $header): void
+    {
+        // Arrange
+        $importJobRun = $this->tester->havePendingImportJobRunWithCsvFile($this->rootDirectory, [[$header], ['sku-1;Name 1']]);
+
+        // Act
+        $this->tester->getFacade()->processNextPendingRun();
+
+        // Assert
+        $this->assertFileRejected($importJobRun, [
+            static::REJECTED_FILE_PREFIX . 'This CSV file is not using comma as column separation. Update the file to use comma \',\' as column separation and try again.',
+        ]);
+    }
+
+    /**
+     * @return array<string, array<string>>
+     */
+    public static function getHeadersNotSeparatedByCommas(): array
+    {
+        return [
+            'semicolon' => ['sku;name.en-US'],
+            'tab' => ["sku\tname.en-US"],
+        ];
+    }
+
+    public function testRejectsTheFileWithOneErrorWhenColumnNamesAreEmpty(): void
+    {
+        // Arrange
+        $importJobRun = $this->tester->havePendingImportJobRunWithCsvFile($this->rootDirectory, [['sku', '', 'name.en-US', ' '], ['sku-1', 'a', 'Name 1', 'b']]);
+
+        // Act
+        $this->tester->getFacade()->processNextPendingRun();
+
+        // Assert
+        $this->assertFileRejected($importJobRun, [
+            static::REJECTED_FILE_PREFIX . 'One or more of the column are empty. All columns should have names defined in the first row of the file.',
+        ]);
+    }
+
+    public function testRejectsTheFileWithOneErrorPerUnknownColumn(): void
+    {
+        // Arrange
+        $importJobRun = $this->tester->havePendingImportJobRunWithCsvFile($this->rootDirectory, [['sku', 'Colour', 'name.en-US', 'Size'], ['sku-1', 'red', 'Name 1', 'L']]);
+
+        // Act
+        $this->tester->getFacade()->processNextPendingRun();
+
+        // Assert
+        $this->assertFileRejected($importJobRun, [
+            static::REJECTED_FILE_PREFIX . '\'Colour\' is not a valid column name.',
+            static::REJECTED_FILE_PREFIX . '\'Size\' is not a valid column name.',
+        ]);
+    }
+
+    public function testRejectsTheFileWhenAPlaceholderColumnNamesAnUnknownValue(): void
+    {
+        // Arrange
+        $importJobRun = $this->tester->havePendingImportJobRunWithCsvFile($this->rootDirectory, [['sku', 'name.fr-FR'], ['sku-1', 'Nom 1']]);
+
+        // Act
+        $this->tester->getFacade()->processNextPendingRun();
+
+        // Assert
+        $this->assertFileRejected($importJobRun, [
+            static::REJECTED_FILE_PREFIX . '\'name.fr-FR\' is not a valid column name: \'fr-FR\' is not a known locale.',
+        ]);
+    }
+
+    public function testAcceptsAPlaceholderValueWhateverItsCaseAndSeparator(): void
+    {
+        // Arrange
+        $importJobRun = $this->tester->havePendingImportJobRunWithCsvFile($this->rootDirectory, [['sku', 'name.DE-de'], ['sku-1', 'Name 1']]);
+
+        // Act
+        $this->tester->getFacade()->processNextPendingRun();
+
+        // Assert
+        $this->assertSame(DataExchangeBusinessTester::STATUS_DONE, $this->findRun($importJobRun->getIdImportJobRunOrFail())->getStatus());
+        $this->assertSame([[2 => ['sku' => 'sku-1', 'name.de_de' => 'Name 1']]], $this->demoStep->getReceivedBatches());
+    }
+
+    public function testAcceptsAnyWholeNumberForAPlaceholderWhoseValuesAreNumbers(): void
+    {
+        // Arrange
+        $this->registerSchemaPlugin([$this->demoStep], new DemoColumnPlaceholderProvider(['locale' => ['1', '2']]));
+        $importJobRun = $this->tester->havePendingImportJobRunWithCsvFile($this->rootDirectory, [['sku', 'name.7'], ['sku-1', 'Name 7']]);
+
+        // Act
+        $this->tester->getFacade()->processNextPendingRun();
+
+        // Assert
+        $this->assertSame(DataExchangeBusinessTester::STATUS_DONE, $this->findRun($importJobRun->getIdImportJobRunOrFail())->getStatus());
+        $this->assertSame([[2 => ['sku' => 'sku-1', 'name.7' => 'Name 7']]], $this->demoStep->getReceivedBatches(), 'The template lists the numbers in use, any whole number is a valid position');
+    }
+
+    public function testRejectsTheFileWhenAPlaceholderWhoseValuesAreNumbersGetsAWord(): void
+    {
+        // Arrange
+        $this->registerSchemaPlugin([$this->demoStep], new DemoColumnPlaceholderProvider(['locale' => ['1', '2']]));
+        $importJobRun = $this->tester->havePendingImportJobRunWithCsvFile($this->rootDirectory, [['sku', 'name.first'], ['sku-1', 'Name 1']]);
+
+        // Act
+        $this->tester->getFacade()->processNextPendingRun();
+
+        // Assert
+        $this->assertFileRejected($importJobRun, [
+            static::REJECTED_FILE_PREFIX . '\'name.first\' is not a valid column name: \'first\' is not a whole number.',
+        ]);
+    }
+
+    public function testRejectsTheFileWhenARequiredColumnIsMissing(): void
+    {
+        // Arrange
+        $this->registerSchemaPlugin([$this->demoStep], null, static::SCHEMA_WITH_REQUIRED_SKU);
+        $importJobRun = $this->tester->havePendingImportJobRunWithCsvFile($this->rootDirectory, [['name.en-US'], ['Name 1']]);
+
+        // Act
+        $this->tester->getFacade()->processNextPendingRun();
+
+        // Assert
+        $this->assertFileRejected($importJobRun, [
+            static::REJECTED_FILE_PREFIX . 'The \'sku\' column is missing. Add it to the header row.',
+        ]);
+    }
+
+    public function testImportsAFileWhoseHeaderHasTheRequiredColumn(): void
+    {
+        // Arrange
+        $this->registerSchemaPlugin([$this->demoStep], null, static::SCHEMA_WITH_REQUIRED_SKU);
+        $importJobRun = $this->tester->havePendingImportJobRunWithCsvFile($this->rootDirectory, [['name.en-US', 'sku'], ['Name 1', 'sku-1']]);
+
+        // Act
+        $this->tester->getFacade()->processNextPendingRun();
+
+        // Assert
+        $this->assertSame(DataExchangeBusinessTester::STATUS_DONE, $this->findRun($importJobRun->getIdImportJobRunOrFail())->getStatus());
+    }
+
+    public function testReportsEveryHeaderErrorOfTheFileTogetherInColumnOrder(): void
+    {
+        // Arrange
+        $this->registerSchemaPlugin([$this->demoStep], null, static::SCHEMA_WITH_REQUIRED_SKU);
+        $importJobRun = $this->tester->havePendingImportJobRunWithCsvFile($this->rootDirectory, [['name.fr-FR', '', 'Colour'], ['Nom 1', 'a', 'red']]);
+
+        // Act
+        $this->tester->getFacade()->processNextPendingRun();
+
+        // Assert
+        $this->assertFileRejected($importJobRun, [
+            static::REJECTED_FILE_PREFIX . 'One or more of the column are empty. All columns should have names defined in the first row of the file.',
+            static::REJECTED_FILE_PREFIX . '\'name.fr-FR\' is not a valid column name: \'fr-FR\' is not a known locale.',
+            static::REJECTED_FILE_PREFIX . '\'Colour\' is not a valid column name.',
+            static::REJECTED_FILE_PREFIX . 'The \'sku\' column is missing. Add it to the header row.',
+        ]);
+    }
+
+    public function testStoresEveryHeaderErrorWhateverTheErrorRowLimit(): void
+    {
+        // Arrange
+        $this->tester->mockConfigMethod('getImportJobRunErrorRowLimit', 1);
+        $importJobRun = $this->tester->havePendingImportJobRunWithCsvFile($this->rootDirectory, [['sku', 'Colour', 'Size'], ['sku-1', 'red', 'L']]);
+
+        // Act
+        $this->tester->getFacade()->processNextPendingRun();
+
+        // Assert
+        $this->assertFileRejected($importJobRun, [
+            static::REJECTED_FILE_PREFIX . '\'Colour\' is not a valid column name.',
+            static::REJECTED_FILE_PREFIX . '\'Size\' is not a valid column name.',
+        ]);
     }
 
     public function testMarksTheRunFailedAndReEnablesEventsWhenAStepThrows(): void
@@ -1533,22 +1817,62 @@ class ProcessNextPendingRunTest extends Unit
 
     /**
      * @param array<\Spryker\Zed\DataExchangeExtension\Dependency\Plugin\ImportStepInterface> $steps
+     * @param array<int, array<string, mixed>>|null $schema
      */
-    protected function registerSchemaPlugin(array $steps): void
+    protected function registerSchemaPlugin(array $steps, ?ColumnPlaceholderProviderInterface $placeholderProvider = null, ?array $schema = null): void
     {
         $this->tester->setDependency(
             DataExchangeDependencyProvider::PLUGINS_IMPORT_SCHEMA,
-            [new DemoCsvImportSchemaPlugin($steps)],
+            [new DemoCsvImportSchemaPlugin($steps, $placeholderProvider, null, [], $schema)],
+        );
+    }
+
+    /**
+     * @param array<string> $expectedErrorMessages
+     */
+    protected function assertFileRejected(ImportJobRunTransfer $importJobRun, array $expectedErrorMessages): void
+    {
+        $importJobRun = $this->findRun($importJobRun->getIdImportJobRunOrFail());
+        $this->assertSame(DataExchangeBusinessTester::STATUS_FAILED, $importJobRun->getStatus());
+        $this->assertNotNull($importJobRun->getImportFinishedAt());
+        $this->assertSame(0, $importJobRun->getNumberOfProcessedLines(), 'No row is counted when the whole file is rejected');
+        $this->assertSame(0, $importJobRun->getNumberOfFailedLines());
+        $this->assertNull($importJobRun->getNumberOfProcessedBytes());
+        $this->assertSame([], $this->demoStep->getReceivedBatches(), 'No step runs for a rejected file');
+
+        $importJobRunErrorTransfers = $this->findErrors($importJobRun->getIdImportJobRunOrFail());
+        $this->assertSame(
+            array_fill(0, count($expectedErrorMessages), null),
+            array_map(static fn (ImportJobRunErrorTransfer $importJobRunErrorTransfer): ?int => $importJobRunErrorTransfer->getCsvRowNumber(), $importJobRunErrorTransfers),
+            'Header errors have no row number',
+        );
+        $this->assertSame(
+            $expectedErrorMessages,
+            array_map(static fn (ImportJobRunErrorTransfer $importJobRunErrorTransfer): string => $importJobRunErrorTransfer->getErrorMessageOrFail(), $importJobRunErrorTransfers),
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $importJobConfiguration
+     */
+    protected function haveTwoBatchRunWithConfiguration(ImportStepInterface $importStep, array $importJobConfiguration): void
+    {
+        $this->tester->mockConfigMethod('getImportCsvBatchSize', 1);
+        $this->registerSchemaPlugin([$importStep]);
+        $this->tester->havePendingImportJobRunWithCsvFile(
+            $this->rootDirectory,
+            [['sku'], ['sku-1'], ['sku-2']],
+            importJobSeedData: [ImportJobTransfer::CONFIGURATION => $importJobConfiguration],
         );
     }
 
     protected function createStepRunningBeforeEachBatch(callable $beforeBatch): ImportStepInterface
     {
         $step = $this->createMock(ImportStepInterface::class);
-        $step->method('executeBatch')->willReturnCallback(function (array $batch, array $propertyNamesInFile) use ($beforeBatch): ImportStepResponseTransfer {
+        $step->method('executeBatch')->willReturnCallback(function (ImportStepRequestTransfer $importStepRequestTransfer) use ($beforeBatch): ImportStepResponseTransfer {
             $beforeBatch();
 
-            return $this->demoStep->executeBatch($batch, $propertyNamesInFile);
+            return $this->demoStep->executeBatch($importStepRequestTransfer);
         });
 
         return $step;
@@ -1586,13 +1910,13 @@ class ProcessNextPendingRunTest extends Unit
     protected function createStepPublishingOneEntityForEveryRow(int $idEntity): ImportStepInterface
     {
         $step = $this->createMock(ImportStepInterface::class);
-        $step->method('executeBatch')->willReturnCallback(function (array $batch, array $propertyNamesInFile) use ($idEntity): ImportStepResponseTransfer {
-            $this->demoStep->executeBatch($batch, $propertyNamesInFile);
+        $step->method('executeBatch')->willReturnCallback(function (ImportStepRequestTransfer $importStepRequestTransfer) use ($idEntity): ImportStepResponseTransfer {
+            $this->demoStep->executeBatch($importStepRequestTransfer);
             $importPublishEventTransfer = (new ImportPublishEventTransfer())->setEventName(DemoCsvImportStep::EVENT_NAME)->setEntityId($idEntity);
 
             return (new ImportStepResponseTransfer())
                 ->setIsSuccessful(true)
-                ->setPublishEvents(new ArrayObject(array_fill(0, count($batch), $importPublishEventTransfer)));
+                ->setPublishEvents(new ArrayObject(array_fill(0, count($importStepRequestTransfer->getRows()), $importPublishEventTransfer)));
         });
 
         return $step;
@@ -1670,6 +1994,7 @@ class ProcessNextPendingRunTest extends Unit
             new ImportJobRunClaimer($repositoryMock, $entityManager, $config, $this->tester->getFactory()->createImportJobRunClaimSettingsResolver()),
             $this->tester->getFactory()->createExhaustedImportJobRunWriter(),
             $entityManager,
+            new DataExchangeRepository(),
             $this->tester->getFactory()->createImportJobRunImporter(),
             $config,
             [],
@@ -1707,14 +2032,15 @@ class ProcessNextPendingRunTest extends Unit
         $factory = $this->tester->getFactory();
 
         return new ImportJobRunImporter(
-            new DataExchangeRepository(),
-            $entityManagerMock,
             $factory->getFileSystemService(),
-            $factory->getEventFacade(),
             $this->tester->getModuleConfig(),
             $factory->createCsvHeaderMapper(),
+            $factory->createCsvHeaderReader(),
+            $factory->createCsvHeaderValidator(),
             $factory->createSchemaPluginResolver(),
-            $factory->createImportJobRunClaimSettingsResolver(),
+            $factory->createImportJobRunBatchImporter(),
+            $factory->createImportJobRunErrorCollector(),
+            new ImportJobRunProgressWriter($entityManagerMock, $this->tester->getModuleConfig(), $factory->createImportJobRunClaimSettingsResolver()),
         );
     }
 
@@ -1799,6 +2125,14 @@ class ProcessNextPendingRunTest extends Unit
         } finally {
             $serviceContainer->setConnectionManager($defaultConnectionManager);
         }
+    }
+
+    protected function findImportJob(int $idImportJob): ImportJobTransfer
+    {
+        $importJobCriteriaTransfer = (new ImportJobCriteriaTransfer())
+            ->setImportJobConditions((new ImportJobConditionsTransfer())->addIdImportJob($idImportJob));
+
+        return $this->tester->getFacade()->getImportJobCollection($importJobCriteriaTransfer)->getImportJobs()->getIterator()->current();
     }
 
     protected function findRun(int $idImportJobRun): ImportJobRunTransfer

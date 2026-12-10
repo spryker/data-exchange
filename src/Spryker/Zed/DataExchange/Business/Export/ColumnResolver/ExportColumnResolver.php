@@ -9,19 +9,16 @@ declare(strict_types=1);
 
 namespace Spryker\Zed\DataExchange\Business\Export\ColumnResolver;
 
-use Generated\Shared\Transfer\ImportJobTransfer;
-
 class ExportColumnResolver implements ExportColumnResolverInterface
 {
     /**
      * {@inheritDoc}
      */
-    public function resolveColumnHeaders(ImportJobTransfer $importJobTransfer, array $placeholderValues): array
+    public function resolveColumnHeaders(array $schema, array $placeholderValues): array
     {
         $columns = [];
-        $schemaDefinition = $importJobTransfer->getDefinition();
 
-        foreach ($schemaDefinition as $entry) {
+        foreach ($schema as $entry) {
             $columnPattern = $entry['property_name_in_file'];
 
             if (!str_contains($columnPattern, '{')) {

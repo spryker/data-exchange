@@ -121,9 +121,12 @@ class ExportFileWriter implements ExportFileWriterInterface
             ->setFileSystemName($this->config->getExportFileSystemName())
             ->setPath($storedPath);
 
-        $this->fileSystemService->writeStream($fileSystemStreamTransfer, $stream);
+        try {
+            $this->fileSystemService->writeStream($fileSystemStreamTransfer, $stream);
+        } finally {
+            fclose($stream);
+        }
 
-        fclose($stream);
         $this->removeTempFile();
 
         return (new ImportJobRunFileInfoTransfer())

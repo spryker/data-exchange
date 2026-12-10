@@ -18,13 +18,30 @@ use Orm\Zed\DataExchange\Persistence\SpyImportJobRun;
 use Orm\Zed\DataExchange\Persistence\SpyImportJobRunError;
 use Orm\Zed\DataExchange\Persistence\SpyImportJobRunErrorQuery;
 use Orm\Zed\DataExchange\Persistence\SpyImportJobRunQuery;
+use Spryker\Service\FileSystem\FileSystemDependencyProvider;
+use Spryker\Service\Flysystem\FlysystemDependencyProvider;
+use Spryker\Service\Flysystem\Plugin\FileSystem\FileSystemReaderPlugin;
+use Spryker\Service\Flysystem\Plugin\FileSystem\FileSystemStreamPlugin;
+use Spryker\Service\Flysystem\Plugin\FileSystem\FileSystemWriterPlugin;
+use Spryker\Service\FlysystemLocalFileSystem\Plugin\Flysystem\LocalFilesystemBuilderPlugin;
+use Spryker\Shared\FileSystem\FileSystemConstants;
+use SprykerTest\Shared\Testify\Helper\ConfigHelperTrait;
 use SprykerTest\Shared\Testify\Helper\DataCleanupHelperTrait;
+use SprykerTest\Shared\Testify\Helper\DependencyHelperTrait;
 
 class ImportJobHelper extends Module
 {
+    use ConfigHelperTrait;
     use DataCleanupHelperTrait;
+    use DependencyHelperTrait;
+
+    public const string FILE_SYSTEM_NAME_IMPORTS = 'data-exchange-imports';
+
+    public const string FILE_SYSTEM_NAME_EXPORTS = 'data-exchange-exports';
 
     protected const string DATETIME_FORMAT = 'Y-m-d H:i:s';
+
+    protected const string CONTENT_TYPE_CSV = 'text/csv';
 
     /**
      * @param array<string, mixed> $seedData
@@ -38,6 +55,8 @@ class ImportJobHelper extends Module
         $definition = $seedData[ImportJobTransfer::DEFINITION] ?? [];
         $importJobEntity->setDefinition(json_encode($definition));
         $importJobEntity->setDescription($seedData[ImportJobTransfer::DESCRIPTION] ?? null);
+        $configuration = $seedData[ImportJobTransfer::CONFIGURATION] ?? [];
+        $importJobEntity->setConfiguration($configuration === [] ? null : json_encode($configuration));
         $importJobEntity->save();
 
         $importJobTransfer = (new ImportJobTransfer())
@@ -46,6 +65,7 @@ class ImportJobHelper extends Module
             ->setType($importJobEntity->getType())
             ->setReference($importJobEntity->getReference())
             ->setDefinition($definition)
+            ->setConfiguration($configuration)
             ->setDescription($importJobEntity->getDescription());
 
         $this->getDataCleanupHelper()->_addCleanup(function () use ($importJobEntity): void {
@@ -129,5 +149,70 @@ class ImportJobHelper extends Module
         $errorEntity->setCsvRowNumber($seedData['csvRowNumber'] ?? 1);
         $errorEntity->setErrorMessage($seedData['errorMessage'] ?? 'Test error message');
         $errorEntity->save();
+    }
+
+    public function configureLocalFileSystems(): string
+    {
+        $this->setDependency(FileSystemDependencyProvider::PLUGIN_READER, new FileSystemReaderPlugin());
+        $this->setDependency(FileSystemDependencyProvider::PLUGIN_WRITER, new FileSystemWriterPlugin());
+        $this->setDependency(FileSystemDependencyProvider::PLUGIN_STREAM, new FileSystemStreamPlugin());
+        $this->setDependency(FlysystemDependencyProvider::PLUGIN_COLLECTION_FILESYSTEM_BUILDER, [new LocalFilesystemBuilderPlugin()]);
+
+        $rootDirectory = sprintf('%s/data-exchange-test-%s', sys_get_temp_dir(), uniqid());
+        $this->ensureDirectoryExists($rootDirectory);
+
+        $localFileSystemConfiguration = [
+            'sprykerAdapterClass' => LocalFilesystemBuilderPlugin::class,
+            'root' => $rootDirectory,
+            'path' => '/',
+        ];
+
+        $this->setConfig(FileSystemConstants::FILESYSTEM_SERVICE, [
+            static::FILE_SYSTEM_NAME_IMPORTS => $localFileSystemConfiguration,
+            static::FILE_SYSTEM_NAME_EXPORTS => $localFileSystemConfiguration,
+        ]);
+
+        return $rootDirectory;
+    }
+
+    public function haveImportFile(string $rootDirectory, string $storedPath, string $content): ImportJobRunFileInfoTransfer
+    {
+        $absolutePath = sprintf('%s/%s', $rootDirectory, $storedPath);
+        $this->ensureDirectoryExists(dirname($absolutePath));
+        file_put_contents($absolutePath, $content);
+
+        return (new ImportJobRunFileInfoTransfer())
+            ->setFileSystemName(static::FILE_SYSTEM_NAME_IMPORTS)
+            ->setStoredPath($storedPath)
+            ->setOriginalFileName(basename($storedPath))
+            ->setContentType(static::CONTENT_TYPE_CSV)
+            ->setSize(strlen($content));
+    }
+
+    /**
+     * @param array<int, array<int, string>> $rows The header row first, then the data rows.
+     */
+    public function haveImportCsvFile(string $rootDirectory, string $storedPath, array $rows): ImportJobRunFileInfoTransfer
+    {
+        $handle = fopen('php://memory', 'w+b');
+
+        foreach ($rows as $row) {
+            fputcsv($handle, $row);
+        }
+
+        rewind($handle);
+        $content = (string)stream_get_contents($handle);
+        fclose($handle);
+
+        return $this->haveImportFile($rootDirectory, $storedPath, $content);
+    }
+
+    protected function ensureDirectoryExists(string $directory): void
+    {
+        if (is_dir($directory)) {
+            return;
+        }
+
+        mkdir($directory, 0777, true);
     }
 }

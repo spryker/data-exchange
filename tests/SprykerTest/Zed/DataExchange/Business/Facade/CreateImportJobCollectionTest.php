@@ -11,10 +11,14 @@ namespace SprykerTest\Zed\DataExchange\Business\Facade;
 
 use Codeception\Test\Unit;
 use Generated\Shared\Transfer\ImportJobCollectionRequestTransfer;
+use Generated\Shared\Transfer\ImportJobConditionsTransfer;
+use Generated\Shared\Transfer\ImportJobCriteriaTransfer;
 use Generated\Shared\Transfer\ImportJobTransfer;
+use Orm\Zed\DataExchange\Persistence\SpyImportJobQuery;
 use Spryker\Zed\DataExchange\DataExchangeDependencyProvider;
 use SprykerTest\Zed\DataExchange\DataExchangeBusinessTester;
 use SprykerTest\Zed\DataExchange\Plugin\DemoCsvImportSchemaPlugin;
+use SprykerTest\Zed\DataExchange\Plugin\DemoFormatConfigurationImportStep;
 
 /**
  * Auto-generated group annotations
@@ -148,5 +152,224 @@ class CreateImportJobCollectionTest extends Unit
         // Assert
         $createdJob = $collectionResponse->getImportJobs()->getIterator()->current();
         $this->assertSame((new DemoCsvImportSchemaPlugin())->getSchema(), $createdJob->getDefinition());
+    }
+
+    public function testPersistsAValidConfigurationAndReadsItBack(): void
+    {
+        // Arrange
+        $this->registerConfigurableSchemaPlugin();
+        $importJobConfiguration = [DemoFormatConfigurationImportStep::STEP_KEY => [DemoFormatConfigurationImportStep::CONFIGURATION_KEY => DemoFormatConfigurationImportStep::OPTION_VALUE_SECOND]];
+
+        // Act
+        $importJobCollectionResponseTransfer = $this->tester->getFacade()->createImportJobCollection(
+            $this->createImportJobCollectionRequest('Configured Job', $importJobConfiguration),
+        );
+
+        // Assert
+        $this->assertCount(0, $importJobCollectionResponseTransfer->getErrors());
+        $idImportJob = $importJobCollectionResponseTransfer->getImportJobs()->getIterator()->current()->getIdImportJobOrFail();
+        $this->assertSame($importJobConfiguration, $this->findImportJob($idImportJob)->getConfiguration());
+    }
+
+    public function testStoresNullWhenNoConfigurationIsGivenForATypeWithoutConfigurableSteps(): void
+    {
+        // Act
+        $importJobCollectionResponseTransfer = $this->tester->getFacade()->createImportJobCollection(
+            $this->createImportJobCollectionRequest('Plain Job', []),
+        );
+
+        // Assert
+        $this->assertCount(0, $importJobCollectionResponseTransfer->getErrors());
+        $idImportJob = $importJobCollectionResponseTransfer->getImportJobs()->getIterator()->current()->getIdImportJobOrFail();
+        $this->assertNull(SpyImportJobQuery::create()->findPk($idImportJob)->getConfiguration());
+        $this->assertSame([], $this->findImportJob($idImportJob)->getConfiguration());
+    }
+
+    /**
+     * @dataProvider invalidConfigurationDataProvider
+     *
+     * @param array<string, mixed> $importJobConfiguration
+     */
+    public function testReportsAnInvalidConfigurationAndPersistsNothing(array $importJobConfiguration, string $expectedMessage): void
+    {
+        // Arrange
+        $this->registerConfigurableSchemaPlugin();
+        $name = 'Invalid Configuration Job ' . uniqid();
+
+        // Act
+        $importJobCollectionResponseTransfer = $this->tester->getFacade()->createImportJobCollection(
+            $this->createImportJobCollectionRequest($name, $importJobConfiguration),
+        );
+
+        // Assert
+        $this->assertCount(0, $importJobCollectionResponseTransfer->getImportJobs());
+        $this->assertCount(1, $importJobCollectionResponseTransfer->getErrors());
+        $this->assertSame($expectedMessage, $importJobCollectionResponseTransfer->getErrors()->offsetGet(0)->getMessage());
+        $this->assertSame(0, SpyImportJobQuery::create()->filterByName($name)->count());
+    }
+
+    /**
+     * @return array<string, array<mixed>>
+     */
+    public function invalidConfigurationDataProvider(): array
+    {
+        return [
+            'missing required configuration is not filled with the default' => [[], 'Configuration "demo.demo_format" is required.'],
+            'value not among the options' => [[DemoFormatConfigurationImportStep::STEP_KEY => [DemoFormatConfigurationImportStep::CONFIGURATION_KEY => 'third']], 'Value "third" is not allowed for configuration "demo.demo_format".'],
+            'unknown key' => [
+                [DemoFormatConfigurationImportStep::STEP_KEY => [DemoFormatConfigurationImportStep::CONFIGURATION_KEY => DemoFormatConfigurationImportStep::OPTION_VALUE_FIRST, 'price_formt' => '.']],
+                'Configuration "demo.price_formt" does not exist for this job type.',
+            ],
+        ];
+    }
+
+    /**
+     * @dataProvider emptyConfigurationValueDataProvider
+     */
+    public function testDoesNotStoreAnOptionalConfigurationWithAnEmptyValue(?string $emptyConfigurationValue): void
+    {
+        // Arrange
+        $this->registerSchemaPluginWithOptionalConfiguration();
+        $importJobConfiguration = [DemoFormatConfigurationImportStep::STEP_KEY => [DemoFormatConfigurationImportStep::CONFIGURATION_KEY => DemoFormatConfigurationImportStep::OPTION_VALUE_FIRST, DemoFormatConfigurationImportStep::OPTIONAL_CONFIGURATION_KEY => $emptyConfigurationValue]];
+
+        // Act
+        $importJobCollectionResponseTransfer = $this->tester->getFacade()->createImportJobCollection($this->createImportJobCollectionRequest('Empty Optional Job ' . uniqid(), $importJobConfiguration));
+
+        // Assert
+        $idImportJob = $importJobCollectionResponseTransfer->getImportJobs()->getIterator()->current()->getIdImportJobOrFail();
+        $this->assertSame([DemoFormatConfigurationImportStep::STEP_KEY => [DemoFormatConfigurationImportStep::CONFIGURATION_KEY => DemoFormatConfigurationImportStep::OPTION_VALUE_FIRST]], $this->findImportJob($idImportJob)->getConfiguration());
+    }
+
+    /**
+     * @dataProvider emptyConfigurationValueDataProvider
+     */
+    public function testReportsARequiredConfigurationWithAnEmptyValueAsMissing(?string $emptyConfigurationValue): void
+    {
+        // Arrange
+        $this->registerConfigurableSchemaPlugin();
+
+        // Act
+        $importJobCollectionResponseTransfer = $this->tester->getFacade()->createImportJobCollection(
+            $this->createImportJobCollectionRequest('Empty Required Job ' . uniqid(), [DemoFormatConfigurationImportStep::STEP_KEY => [DemoFormatConfigurationImportStep::CONFIGURATION_KEY => $emptyConfigurationValue]]),
+        );
+
+        // Assert
+        $this->assertCount(0, $importJobCollectionResponseTransfer->getImportJobs());
+        $this->assertSame('Configuration "demo.demo_format" is required.', $importJobCollectionResponseTransfer->getErrors()->offsetGet(0)->getMessage());
+    }
+
+    public function testCreatesAJobWithoutItsRequiredConfigurationWhenTheRequestAllowsIt(): void
+    {
+        // Arrange
+        $this->registerConfigurableSchemaPlugin();
+        $importJobCollectionRequestTransfer = $this->createImportJobCollectionRequest('Missing Required Job ' . uniqid(), [])
+            ->setIsMissingRequiredConfigurationAllowed(true);
+
+        // Act
+        $importJobCollectionResponseTransfer = $this->tester->getFacade()->createImportJobCollection($importJobCollectionRequestTransfer);
+
+        // Assert
+        $this->assertCount(0, $importJobCollectionResponseTransfer->getErrors());
+        $this->assertSame([], $this->findImportJob($importJobCollectionResponseTransfer->getImportJobs()->offsetGet(0)->getIdImportJobOrFail())->getConfiguration());
+    }
+
+    /**
+     * @return array<string, array<string|null>>
+     */
+    public function emptyConfigurationValueDataProvider(): array
+    {
+        return [
+            'null' => [null],
+            'empty string' => [''],
+        ];
+    }
+
+    public function testReportsAnyStepKeyAsUnknownForATypeWithoutConfigurableSteps(): void
+    {
+        // Act
+        $importJobCollectionResponseTransfer = $this->tester->getFacade()->createImportJobCollection(
+            $this->createImportJobCollectionRequest('Plain Configured Job', ['prices' => ['price_format' => '.']]),
+        );
+
+        // Assert
+        $this->assertCount(0, $importJobCollectionResponseTransfer->getImportJobs());
+        $this->assertSame('Step "prices" has no configuration for this job type.', $importJobCollectionResponseTransfer->getErrors()->offsetGet(0)->getMessage());
+    }
+
+    protected function registerSchemaPluginWithOptionalConfiguration(): void
+    {
+        $this->tester->setDependency(
+            DataExchangeDependencyProvider::PLUGINS_IMPORT_SCHEMA,
+            [new DemoCsvImportSchemaPlugin([
+                new DemoFormatConfigurationImportStep(),
+                new DemoFormatConfigurationImportStep(DemoFormatConfigurationImportStep::OPTIONAL_STEP_KEY, DemoFormatConfigurationImportStep::OPTIONAL_CONFIGURATION_KEY, false),
+            ])],
+        );
+    }
+
+    protected function registerConfigurableSchemaPlugin(): void
+    {
+        $this->tester->setDependency(
+            DataExchangeDependencyProvider::PLUGINS_IMPORT_SCHEMA,
+            [new DemoCsvImportSchemaPlugin([new DemoFormatConfigurationImportStep()])],
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $importJobConfiguration
+     */
+    protected function createImportJobCollectionRequest(string $name, array $importJobConfiguration): ImportJobCollectionRequestTransfer
+    {
+        return (new ImportJobCollectionRequestTransfer())->addImportJob(
+            (new ImportJobTransfer())
+                ->setName($name)
+                ->setReference('configuration-job-' . uniqid())
+                ->setType(DemoCsvImportSchemaPlugin::TYPE)
+                ->setConfiguration($importJobConfiguration),
+        );
+    }
+
+    protected function findImportJob(int $idImportJob): ImportJobTransfer
+    {
+        $importJobCriteriaTransfer = (new ImportJobCriteriaTransfer())
+            ->setImportJobConditions((new ImportJobConditionsTransfer())->addIdImportJob($idImportJob));
+
+        return $this->tester->getFacade()->getImportJobCollection($importJobCriteriaTransfer)->getImportJobs()->getIterator()->current();
+    }
+
+    public function testReportsAnErrorWhenTheReferenceIsAlreadyTakenAndPersistsNothing(): void
+    {
+        // Arrange
+        $importJobName = 'Taken Reference Job ' . uniqid();
+        $this->tester->getFacade()->createImportJobCollection($this->createImportJobCollectionRequestTransfer($importJobName));
+
+        // Act
+        $importJobCollectionResponseTransfer = $this->tester->getFacade()->createImportJobCollection($this->createImportJobCollectionRequestTransfer($importJobName));
+
+        // Assert
+        $this->assertCount(0, $importJobCollectionResponseTransfer->getImportJobs());
+        $this->assertCount(1, $importJobCollectionResponseTransfer->getErrors());
+        $this->assertSame('reference', $importJobCollectionResponseTransfer->getErrors()->getIterator()->current()->getEntityIdentifier());
+    }
+
+    public function testReportsAnErrorForADuplicateReferenceWithinTheSameRequest(): void
+    {
+        // Arrange
+        $importJobName = 'Duplicate Reference Job ' . uniqid();
+        $importJobCollectionRequestTransfer = $this->createImportJobCollectionRequestTransfer($importJobName)
+            ->addImportJob((new ImportJobTransfer())->setName($importJobName)->setType(DemoCsvImportSchemaPlugin::TYPE));
+
+        // Act
+        $importJobCollectionResponseTransfer = $this->tester->getFacade()->createImportJobCollection($importJobCollectionRequestTransfer);
+
+        // Assert
+        $this->assertCount(1, $importJobCollectionResponseTransfer->getImportJobs());
+        $this->assertCount(1, $importJobCollectionResponseTransfer->getErrors());
+    }
+
+    protected function createImportJobCollectionRequestTransfer(string $importJobName): ImportJobCollectionRequestTransfer
+    {
+        return (new ImportJobCollectionRequestTransfer())
+            ->addImportJob((new ImportJobTransfer())->setName($importJobName)->setType(DemoCsvImportSchemaPlugin::TYPE));
     }
 }

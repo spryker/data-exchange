@@ -10,17 +10,22 @@ declare(strict_types=1);
 namespace SprykerTest\Zed\DataExchange\Business\Facade;
 
 use Codeception\Test\Unit;
+use Generated\Shared\Transfer\ExportStepRequestTransfer;
 use Generated\Shared\Transfer\ImportJobConditionsTransfer;
 use Generated\Shared\Transfer\ImportJobCriteriaTransfer;
 use Generated\Shared\Transfer\ImportJobTransfer;
 use RuntimeException;
+use Spryker\Service\FileSystem\FileSystemServiceInterface;
+use Spryker\Service\FileSystemExtension\Dependency\Exception\FileSystemStreamException;
 use Spryker\Zed\DataExchange\DataExchangeDependencyProvider;
 use Spryker\Zed\DataExchangeExtension\Dependency\Plugin\ExportStepInterface;
+use SprykerTest\Shared\DataExchange\Helper\ImportJobHelper;
 use SprykerTest\Zed\DataExchange\DataExchangeBusinessTester;
 use SprykerTest\Zed\DataExchange\Plugin\DemoColumnPlaceholderProvider;
 use SprykerTest\Zed\DataExchange\Plugin\DemoCsvImportSchemaPlugin;
 use SprykerTest\Zed\DataExchange\Plugin\DemoExportDataProvider;
 use SprykerTest\Zed\DataExchange\Plugin\DemoExportStep;
+use SprykerTest\Zed\DataExchange\Plugin\DemoFormatConfigurationImportStep;
 
 /**
  * Auto-generated group annotations
@@ -36,6 +41,10 @@ use SprykerTest\Zed\DataExchange\Plugin\DemoExportStep;
 class ExportDataWithDataTest extends Unit
 {
     protected const string REFERENCE = 'export-with-data-job';
+
+    protected const array IMPORT_JOB_CONFIGURATION_SECOND_FORMAT = [
+        DemoFormatConfigurationImportStep::STEP_KEY => [DemoFormatConfigurationImportStep::CONFIGURATION_KEY => DemoFormatConfigurationImportStep::OPTION_VALUE_SECOND],
+    ];
 
     protected DataExchangeBusinessTester $tester;
 
@@ -64,7 +73,7 @@ class ExportDataWithDataTest extends Unit
 
         $fileInfo = $exportResult->getFileInfo();
         $this->assertNotNull($fileInfo);
-        $this->assertSame(DataExchangeBusinessTester::FILE_SYSTEM_NAME_EXPORTS, $fileInfo->getFileSystemName());
+        $this->assertSame(ImportJobHelper::FILE_SYSTEM_NAME_EXPORTS, $fileInfo->getFileSystemName());
         $this->assertStringStartsWith(DemoCsvImportSchemaPlugin::TYPE . '/export_', $fileInfo->getStoredPathOrFail());
         $this->assertSame('text/csv', $fileInfo->getContentType());
         $this->assertGreaterThan(0, $fileInfo->getSize());
@@ -138,6 +147,95 @@ class ExportDataWithDataTest extends Unit
         $this->assertSame($tempFileCountBefore, $this->countExportTempFiles(), 'The temp file of the aborted export must be removed');
     }
 
+    public function testReturnsUnsuccessfulResultWhenTheExportFileCannotBeStored(): void
+    {
+        // Arrange
+        $this->registerSchemaPlugin([1 => ['sku' => 'sku-1']]);
+        $this->haveDemoImportJob();
+        $this->tester->setDependency(DataExchangeDependencyProvider::SERVICE_FILE_SYSTEM, $this->createFileSystemServiceFailingToWrite());
+        $tempFileCountBefore = $this->countExportTempFiles();
+
+        // Act
+        $exportResult = $this->tester->getFacade()->exportData($this->createCriteria());
+
+        // Assert
+        $this->assertFalse($exportResult->getIsSuccessful());
+        $this->assertNull($exportResult->getFileInfo());
+        $this->assertSame(
+            'The export file could not be stored. Please check the file system configuration.',
+            $exportResult->getErrors()->getIterator()->current()->getMessage(),
+        );
+        $this->assertSame($tempFileCountBefore, $this->countExportTempFiles(), 'The temp file of the failed export must be removed');
+    }
+
+    public function testPassesTheJobConfigurationAndColumnsToEveryExportStepCall(): void
+    {
+        // Arrange
+        $receivedExportStepRequests = [];
+        $this->registerRecordingSchemaPluginWithOneRowPerBatch($receivedExportStepRequests);
+        $this->haveDemoImportJob(static::IMPORT_JOB_CONFIGURATION_SECOND_FORMAT);
+
+        // Act
+        $this->tester->getFacade()->exportData($this->createCriteria());
+
+        // Assert
+        $this->assertSame($this->buildExpectedExportStepRequests(static::IMPORT_JOB_CONFIGURATION_SECOND_FORMAT), $receivedExportStepRequests);
+    }
+
+    /**
+     * @param array<int, array<mixed>> $receivedExportStepRequests
+     */
+    protected function registerRecordingSchemaPluginWithOneRowPerBatch(array &$receivedExportStepRequests): void
+    {
+        $this->tester->mockConfigMethod('getExportCsvBatchSize', 1);
+        $this->registerSchemaPlugin(
+            [1 => ['sku' => 'sku-1'], 2 => ['sku' => 'sku-2']],
+            $this->createRecordingExportStep($receivedExportStepRequests),
+        );
+    }
+
+    /**
+     * @param array<string, array<string, string>> $importJobConfiguration
+     *
+     * @return array<int, array<mixed>>
+     */
+    protected function buildExpectedExportStepRequests(array $importJobConfiguration): array
+    {
+        return [
+            [['sku-1'], ['sku', 'name.de_DE', 'name.en_US'], $importJobConfiguration],
+            [['sku-2'], ['sku', 'name.de_DE', 'name.en_US'], $importJobConfiguration],
+        ];
+    }
+
+    /**
+     * @param array<int, array<mixed>> $receivedExportStepRequests
+     */
+    protected function createRecordingExportStep(array &$receivedExportStepRequests): ExportStepInterface
+    {
+        return new class ($receivedExportStepRequests) implements ExportStepInterface {
+            /**
+             * @param array<int, array<mixed>> $receivedExportStepRequests
+             */
+            public function __construct(protected array &$receivedExportStepRequests)
+            {
+            }
+
+            /**
+             * {@inheritDoc}
+             */
+            public function exportRows(ExportStepRequestTransfer $exportStepRequestTransfer): array
+            {
+                $this->receivedExportStepRequests[] = [
+                    array_column($exportStepRequestTransfer->getRows(), 'sku'),
+                    $exportStepRequestTransfer->getColumns(),
+                    $exportStepRequestTransfer->getImportJobConfiguration(),
+                ];
+
+                return $exportStepRequestTransfer->getRows();
+            }
+        };
+    }
+
     /**
      * @param array<int, array<string, string>> $seedRows
      */
@@ -156,11 +254,20 @@ class ExportDataWithDataTest extends Unit
              *
              * @throws \RuntimeException
              */
-            public function exportRows(array $rows, array $columns): array
+            public function exportRows(ExportStepRequestTransfer $exportStepRequestTransfer): array
             {
                 throw new RuntimeException('Export step failed');
             }
         };
+    }
+
+    protected function createFileSystemServiceFailingToWrite(): FileSystemServiceInterface
+    {
+        $fileSystemServiceMock = $this->createMock(FileSystemServiceInterface::class);
+        $fileSystemServiceMock->method('writeStream')
+            ->willThrowException(new FileSystemStreamException('Unable to write file.'));
+
+        return $fileSystemServiceMock;
     }
 
     protected function countExportTempFiles(): int
@@ -168,9 +275,13 @@ class ExportDataWithDataTest extends Unit
         return count(glob(sys_get_temp_dir() . '/data_exchange_export_*') ?: []);
     }
 
-    protected function haveDemoImportJob(): ImportJobTransfer
+    /**
+     * @param array<string, array<string, string>> $importJobConfiguration
+     */
+    protected function haveDemoImportJob(array $importJobConfiguration = []): ImportJobTransfer
     {
         return $this->tester->haveImportJob([
+            ImportJobTransfer::CONFIGURATION => $importJobConfiguration,
             ImportJobTransfer::REFERENCE => static::REFERENCE,
             ImportJobTransfer::TYPE => DemoCsvImportSchemaPlugin::TYPE,
             ImportJobTransfer::DEFINITION => (new DemoCsvImportSchemaPlugin())->getSchema(),

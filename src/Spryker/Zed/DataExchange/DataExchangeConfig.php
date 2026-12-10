@@ -9,11 +9,18 @@ declare(strict_types=1);
 
 namespace Spryker\Zed\DataExchange;
 
+use Generated\Shared\Transfer\DataImporterDataSourceConfigurationTransfer;
 use Spryker\Zed\DataExchange\Exception\InvalidImportJobRunErrorRowLimitException;
 use Spryker\Zed\Kernel\AbstractBundleConfig;
 
 class DataExchangeConfig extends AbstractBundleConfig
 {
+    public const string IMPORT_TYPE_IMPORT_JOB = 'import-job';
+
+    protected const string MODULE_NAME = 'DataExchange';
+
+    protected const string IMPORT_FILE_NAME_IMPORT_JOB = 'import_job.csv';
+
     /**
      * Specification:
      * - Defines the status value of an import job run whose file is still being stored.
@@ -116,6 +123,8 @@ class DataExchangeConfig extends AbstractBundleConfig
      * - Defines the default MIME content type used when storing import files without an explicit type.
      */
     protected const string IMPORT_DEFAULT_CONTENT_TYPE = 'text/csv';
+
+    protected const int IMPORT_FILE_DOWNLOAD_CHUNK_SIZE = 1024 * 1024;
 
     /**
      * Specification:
@@ -383,6 +392,19 @@ class DataExchangeConfig extends AbstractBundleConfig
 
     /**
      * Specification:
+     * - Returns the number of bytes read from storage and sent to the browser in one step when the original file of an import job run or an export file is downloaded.
+     * - The memory a download needs stays at about this size, whatever the size of the file.
+     * - A value below 1 is treated as 1.
+     *
+     * @api
+     */
+    public function getImportFileDownloadChunkSize(): int
+    {
+        return static::IMPORT_FILE_DOWNLOAD_CHUNK_SIZE;
+    }
+
+    /**
+     * Specification:
      * - Returns how long, in minutes, a worker holds an import job run after claiming it.
      * - A processing run whose lease has expired is considered abandoned and can be reclaimed.
      * - The lease is renewed after every batch, so it must exceed the longest expected time between two renewals: the pre-processors plus the first batch, or any later batch.
@@ -461,6 +483,21 @@ class DataExchangeConfig extends AbstractBundleConfig
     public function getImportJobRunLeaseTimeZone(): string
     {
         return static::IMPORT_JOB_RUN_LEASE_TIME_ZONE;
+    }
+
+    /**
+     * Specification:
+     * - Returns the data importer configuration of the import jobs.
+     * - The source is the module's `import_job.csv`; the `source` of a data import YAML entry replaces it.
+     *
+     * @api
+     */
+    public function getImportJobDataImporterConfiguration(): DataImporterDataSourceConfigurationTransfer
+    {
+        return (new DataImporterDataSourceConfigurationTransfer())
+            ->setImportType(static::IMPORT_TYPE_IMPORT_JOB)
+            ->setFileName(static::IMPORT_FILE_NAME_IMPORT_JOB)
+            ->setModuleName(static::MODULE_NAME);
     }
 
     /**

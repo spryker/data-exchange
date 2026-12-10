@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace SprykerTest\Zed\DataExchange\Plugin;
 
+use Generated\Shared\Transfer\ExportStepRequestTransfer;
 use Spryker\Zed\DataExchangeExtension\Dependency\Plugin\ExportStepInterface;
 
 /**
@@ -19,8 +20,11 @@ class DemoExportStep implements ExportStepInterface
     /**
      * {@inheritDoc}
      */
-    public function exportRows(array $rows, array $columns): array
+    public function exportRows(ExportStepRequestTransfer $exportStepRequestTransfer): array
     {
+        $rows = $exportStepRequestTransfer->getRows();
+        $columns = $exportStepRequestTransfer->getColumns();
+
         foreach ($rows as $index => $row) {
             foreach ($columns as $column) {
                 if (!str_starts_with($column, 'name.')) {

@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace SprykerTest\Zed\DataExchange\Plugin;
 
+use Generated\Shared\Transfer\ImportStepRequestTransfer;
 use Generated\Shared\Transfer\ImportStepResponseTransfer;
 use Spryker\Zed\DataExchangeExtension\Dependency\Plugin\ImportStepInterface;
 
@@ -23,12 +24,9 @@ class DemoPlainImportStep implements ImportStepInterface
      */
     protected array $receivedBatches = [];
 
-    /**
-     * {@inheritDoc}
-     */
-    public function executeBatch(array $rows, array $propertyNamesInFile = []): ImportStepResponseTransfer
+    public function executeBatch(ImportStepRequestTransfer $importStepRequestTransfer): ImportStepResponseTransfer
     {
-        $this->receivedBatches[] = $rows;
+        $this->receivedBatches[] = $importStepRequestTransfer->getRows();
 
         return (new ImportStepResponseTransfer())->setIsSuccessful(true);
     }

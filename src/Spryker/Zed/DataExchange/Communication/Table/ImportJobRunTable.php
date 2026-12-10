@@ -40,6 +40,15 @@ class ImportJobRunTable extends AbstractTable
 
     protected const string TEMPLATE_RUN_STATUS_LABEL = '@DataExchange/_partials/run-status-label.twig';
 
+    protected const string TABLE_IDENTIFIER_FORMAT = 'import-job-run-table-%d';
+
+    /**
+     * @uses \Spryker\Zed\DataExchange\Communication\Controller\RunController::tableAction()
+     *
+     * @var string
+     */
+    protected $baseUrl = '/data-exchange/run';
+
     public function __construct(
         protected int $idImportJob,
         protected UtilDateTimeServiceInterface $utilDateTimeService,
@@ -48,6 +57,7 @@ class ImportJobRunTable extends AbstractTable
 
     protected function configure(TableConfiguration $config): TableConfiguration
     {
+        $this->setTableIdentifier(sprintf(static::TABLE_IDENTIFIER_FORMAT, $this->idImportJob));
         $config->setUrl(sprintf('table?idImportJob=%d', $this->idImportJob));
 
         $config->setHeader([
@@ -60,6 +70,10 @@ class ImportJobRunTable extends AbstractTable
             static::COL_FINISHED_AT => 'Finished At',
             static::COL_CREATED_AT => 'Uploaded At',
             static::COL_ACTIONS => 'Actions',
+        ]);
+
+        $config->setSearchable([
+            static::COL_ID,
         ]);
 
         $config->setSortable([
