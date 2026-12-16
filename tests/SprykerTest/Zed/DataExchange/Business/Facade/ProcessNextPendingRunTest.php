@@ -164,12 +164,12 @@ class ProcessNextPendingRunTest extends Unit
 
         $this->assertSame(
             [[
-                2 => ['sku' => 'sku-1', 'name.de_de' => 'Name 1'],
-                3 => ['sku' => 'sku-2', 'name.de_de' => 'Name 2'],
-                4 => ['sku' => 'sku-3', 'name.de_de' => 'Name 3'],
+                1 => ['sku' => 'sku-1', 'name.de_de' => 'Name 1'],
+                2 => ['sku' => 'sku-2', 'name.de_de' => 'Name 2'],
+                3 => ['sku' => 'sku-3', 'name.de_de' => 'Name 3'],
             ]],
             $this->demoStep->getReceivedBatches(),
-            'Rows are keyed by file row number and headers are mapped to system names',
+            'Rows are keyed by data row number and headers are mapped to system names',
         );
         $this->assertSame(
             [['sku' => 'sku', 'name.de_de' => 'name.de-DE']],
@@ -181,7 +181,7 @@ class ProcessNextPendingRunTest extends Unit
             'Every batch tells the step the type of the job it runs for',
         );
         $this->assertSame(
-            [$this->createExpectedTriggerBulkCall([2, 3, 4], 1)],
+            [$this->createExpectedTriggerBulkCall([1, 2, 3], 1)],
             $this->triggerBulkCalls,
         );
         $this->assertFalse(EventBehaviorConfig::isEventBehaviorDisabled());
@@ -220,12 +220,12 @@ class ProcessNextPendingRunTest extends Unit
         $rowRemovingStep = $this->createMock(ImportStepInterface::class);
         $rowRemovingStep->method('executeBatch')->willReturnCallback(static function (ImportStepRequestTransfer $importStepRequestTransfer): ImportStepResponseTransfer {
             $rows = $importStepRequestTransfer->getRows();
-            unset($rows[2]);
+            unset($rows[1]);
             $importStepRequestTransfer->setRows($rows);
 
             return (new ImportStepResponseTransfer())
                 ->setIsSuccessful(false)
-                ->addError((new ImportStepErrorTransfer())->setCsvRowNumber(2)->setErrorMessage('Removed by the first step.'));
+                ->addError((new ImportStepErrorTransfer())->setCsvRowNumber(1)->setErrorMessage('Removed by the first step.'));
         });
         $this->registerSchemaPlugin([$rowRemovingStep, $this->demoStep]);
         $importJobRun = $this->tester->havePendingImportJobRunWithCsvFile($this->rootDirectory, [['sku'], ['sku-1'], ['sku-2']]);
@@ -234,7 +234,7 @@ class ProcessNextPendingRunTest extends Unit
         $this->tester->getFacade()->processNextPendingRun();
 
         // Assert
-        $this->assertSame([[3 => ['sku' => 'sku-2']]], $this->demoStep->getReceivedBatches(), 'The following step receives only the rows the first step kept');
+        $this->assertSame([[2 => ['sku' => 'sku-2']]], $this->demoStep->getReceivedBatches(), 'The following step receives only the rows the first step kept');
         $importJobRun = $this->findRun($importJobRun->getIdImportJobRunOrFail());
         $this->assertSame(2, $importJobRun->getNumberOfProcessedLines(), 'The batch is counted as read from the file');
         $this->assertSame(1, $importJobRun->getNumberOfSuccessfullyProcessedLines());
@@ -309,7 +309,7 @@ class ProcessNextPendingRunTest extends Unit
         $this->assertSame(DataExchangeBusinessTester::STATUS_DONE, $importJobRun->getStatus());
         $this->assertSame(2, $importJobRun->getAttemptCount());
         $this->assertNotSame(static::DEAD_WORKER, $importJobRun->getClaimedBy());
-        $this->assertSame([[2 => ['sku' => 'sku-1']]], $this->demoStep->getReceivedBatches());
+        $this->assertSame([[1 => ['sku' => 'sku-1']]], $this->demoStep->getReceivedBatches());
     }
 
     public function testResetsTheProgressOfTheAbandonedAttemptWhenItReclaimsARun(): void
@@ -788,7 +788,7 @@ class ProcessNextPendingRunTest extends Unit
         $this->assertSame(DataExchangeBusinessTester::STATUS_RECEIVING, $receivingRun->getStatus());
         $this->assertSame(0, $receivingRun->getAttemptCount());
         $this->assertSame(DataExchangeBusinessTester::STATUS_DONE, $this->findRun($pendingRun->getIdImportJobRunOrFail())->getStatus());
-        $this->assertSame([[2 => ['sku' => 'sku-pending']]], $this->demoStep->getReceivedBatches());
+        $this->assertSame([[1 => ['sku' => 'sku-pending']]], $this->demoStep->getReceivedBatches());
     }
 
     /**
@@ -830,7 +830,7 @@ class ProcessNextPendingRunTest extends Unit
 
         // Assert
         $this->assertSame(
-            [2 => ['sku' => 'sku-1'], 3 => ['sku' => 'sku-2'], 4 => ['sku' => 'sku-3']],
+            [1 => ['sku' => 'sku-1'], 2 => ['sku' => 'sku-2'], 3 => ['sku' => 'sku-3']],
             array_replace([], ...$this->demoStep->getReceivedBatches()),
         );
     }
@@ -1040,9 +1040,9 @@ class ProcessNextPendingRunTest extends Unit
         // Assert
         $this->assertSame(
             [
-                $this->createExpectedTriggerBulkCall([2, 3], 1),
-                $this->createExpectedTriggerBulkCall([4, 5], 2),
-                $this->createExpectedTriggerBulkCall([6], 3),
+                $this->createExpectedTriggerBulkCall([1, 2], 1),
+                $this->createExpectedTriggerBulkCall([3, 4], 2),
+                $this->createExpectedTriggerBulkCall([5], 3),
             ],
             $this->triggerBulkCalls,
         );
@@ -1082,7 +1082,7 @@ class ProcessNextPendingRunTest extends Unit
 
         // Assert
         $this->assertSame(
-            [$this->createExpectedTriggerBulkCall([2, 3], 1)],
+            [$this->createExpectedTriggerBulkCall([1, 2], 1)],
             $this->triggerBulkCalls,
         );
         $this->assertSame(DataExchangeBusinessTester::STATUS_FAILED, $this->findRun($importJobRunTransfer->getIdImportJobRunOrFail())->getStatus());
@@ -1102,8 +1102,8 @@ class ProcessNextPendingRunTest extends Unit
         // Assert
         $this->assertSame(
             [
-                $this->createExpectedTriggerBulkCall([2], 1),
-                $this->createExpectedTriggerBulkCall([3], 2),
+                $this->createExpectedTriggerBulkCall([1], 1),
+                $this->createExpectedTriggerBulkCall([2], 2),
             ],
             $this->triggerBulkCalls,
         );
@@ -1125,7 +1125,7 @@ class ProcessNextPendingRunTest extends Unit
         $this->tester->getFacade()->processNextPendingRun();
 
         // Assert
-        $this->assertSame([2, 4, 5, 6], array_merge(...array_column($this->triggerBulkCalls, 'entityIds')));
+        $this->assertSame([1, 3, 4, 5], array_merge(...array_column($this->triggerBulkCalls, 'entityIds')));
     }
 
     /**
@@ -1231,7 +1231,7 @@ class ProcessNextPendingRunTest extends Unit
         $this->assertSame(5, $importJobRun->getNumberOfFailedLines(), 'The failed line count keeps telling the truth past the limit');
         $this->assertSame(2, $importJobRun->getNumberOfOmittedErrorRows());
         $this->assertSame(
-            [3, 4, 5],
+            [2, 3, 4],
             array_map(static fn (ImportJobRunErrorTransfer $error): int => $error->getCsvRowNumberOrFail(), $this->findErrors($importJobRun->getIdImportJobRunOrFail())),
             'The error table holds the first rows only',
         );
@@ -1293,7 +1293,7 @@ class ProcessNextPendingRunTest extends Unit
         $this->assertCount(2, $errorMessagesByRowNumber, 'The first row error and the run-level error are stored, the second row error is omitted');
         $this->assertArrayHasKey(static::RUN_LEVEL_ERROR_ROW_KEY, $errorMessagesByRowNumber, 'The run-level error has no row number');
         $this->assertStringStartsWith('Unhandled exception during import:', $errorMessagesByRowNumber[static::RUN_LEVEL_ERROR_ROW_KEY]);
-        $this->assertSame('Row 2 rejected by demo step.', $errorMessagesByRowNumber[2] ?? null);
+        $this->assertSame('Row 1 rejected by demo step.', $errorMessagesByRowNumber[1] ?? null);
     }
 
     public function testStoresTheRowErrorsOfABatchOnlyWhenItStillHoldsTheClaimAfterTheBatch(): void
@@ -1317,7 +1317,7 @@ class ProcessNextPendingRunTest extends Unit
         // Assert
         $this->assertSame(2, $numberOfExecutedBatches, 'The import stops once the progress write finds the claim gone');
         $errorMessagesByRowNumber = $this->indexErrorMessagesByRowNumber($this->findErrors($idImportJobRun));
-        $this->assertSame([2], array_keys($errorMessagesByRowNumber), 'The error of the batch processed after the claim was lost is not stored, so the worker that took over never shows it twice');
+        $this->assertSame([1], array_keys($errorMessagesByRowNumber), 'The error of the batch processed after the claim was lost is not stored, so the worker that took over never shows it twice');
         $this->assertSame(1, $this->findRun($idImportJobRun)->getNumberOfProcessedLines());
     }
 
@@ -1344,7 +1344,7 @@ class ProcessNextPendingRunTest extends Unit
         $this->assertSame(0, $importJobRun->getNumberOfOmittedErrorRows(), 'The counter of the abandoned attempt is reset with the other counters');
         $errors = $this->findErrors($idImportJobRun);
         $this->assertCount(1, $errors, 'Only the errors of the attempt that finished the run remain');
-        $this->assertSame('Row 3 rejected by demo step.', $errors[0]->getErrorMessage());
+        $this->assertSame('Row 2 rejected by demo step.', $errors[0]->getErrorMessage());
     }
 
     public function testRecordsStepErrorsAndMarksTheRunImportedWithErrorsWhenSomeRowsSucceed(): void
@@ -1364,8 +1364,8 @@ class ProcessNextPendingRunTest extends Unit
 
         $errors = $this->findErrors($importJobRun->getIdImportJobRunOrFail());
         $this->assertCount(1, $errors);
-        $this->assertSame(3, $errors[0]->getCsvRowNumber());
-        $this->assertSame('Row 3 rejected by demo step.', $errors[0]->getErrorMessage());
+        $this->assertSame(2, $errors[0]->getCsvRowNumber());
+        $this->assertSame('Row 2 rejected by demo step.', $errors[0]->getErrorMessage());
     }
 
     public function testMarksTheRunFailedWhenEveryRowFails(): void
@@ -1489,7 +1489,7 @@ class ProcessNextPendingRunTest extends Unit
 
         $errors = $this->findErrors($importJobRun->getIdImportJobRunOrFail());
         $this->assertCount(1, $errors);
-        $this->assertSame(3, $errors[0]->getCsvRowNumber());
+        $this->assertSame(2, $errors[0]->getCsvRowNumber());
         $this->assertSame('Column count mismatch: expected 2 columns, got 1.', $errors[0]->getErrorMessage());
     }
 
@@ -1508,7 +1508,7 @@ class ProcessNextPendingRunTest extends Unit
 
         $errors = $this->findErrors($importJobRun->getIdImportJobRunOrFail());
         $this->assertCount(1, $errors);
-        $this->assertSame(2, $errors[0]->getCsvRowNumber());
+        $this->assertSame(1, $errors[0]->getCsvRowNumber());
         $this->assertSame('Column count mismatch: expected 2 columns, got 3.', $errors[0]->getErrorMessage());
     }
 
@@ -1528,6 +1528,34 @@ class ProcessNextPendingRunTest extends Unit
         $this->assertCount(0, $this->findErrors($importJobRun->getIdImportJobRunOrFail()));
     }
 
+    public function testNumbersTheFirstRowAfterTheHeaderAsRowOneAndCountsOnlyTheBlankLinesAfterTheHeader(): void
+    {
+        // Arrange
+        $importJobRun = $this->tester->havePendingImportJobRunWithCsvFile($this->rootDirectory, [[], ['sku'], ['sku-1'], [], ['fail-3']]);
+
+        // Act
+        $this->tester->getFacade()->processNextPendingRun();
+
+        // Assert
+        $errors = $this->findErrors($importJobRun->getIdImportJobRunOrFail());
+        $this->assertSame([3], array_map(static fn (ImportJobRunErrorTransfer $error): int => $error->getCsvRowNumberOrFail(), $errors));
+        $this->assertSame([[1 => ['sku' => 'sku-1'], 3 => ['sku' => 'fail-3']]], $this->demoStep->getReceivedBatches());
+    }
+
+    public function testNumbersAQuotedValueSpanningSeveralLinesAsOneRow(): void
+    {
+        // Arrange
+        $importJobRun = $this->tester->havePendingImportJobRunWithCsvFile($this->rootDirectory, [['sku', 'name.en-US'], ['sku-1', "Line 1\nLine 2"], ['fail-2', 'Name 2']]);
+
+        // Act
+        $this->tester->getFacade()->processNextPendingRun();
+
+        // Assert
+        $errors = $this->findErrors($importJobRun->getIdImportJobRunOrFail());
+        $this->assertSame([2], array_map(static fn (ImportJobRunErrorTransfer $error): int => $error->getCsvRowNumberOrFail(), $errors));
+        $this->assertSame([1, 2], array_keys($this->demoStep->getReceivedBatches()[0]));
+    }
+
     public function testImportsAFileThatStartsWithAByteOrderMark(): void
     {
         // Arrange
@@ -1538,7 +1566,7 @@ class ProcessNextPendingRunTest extends Unit
 
         // Assert
         $this->assertSame(DataExchangeBusinessTester::STATUS_DONE, $this->findRun($importJobRun->getIdImportJobRunOrFail())->getStatus());
-        $this->assertSame([[2 => ['sku' => 'sku-1', 'name.en_us' => 'Name 1']]], $this->demoStep->getReceivedBatches(), 'The byte-order mark is not part of the first column name');
+        $this->assertSame([[1 => ['sku' => 'sku-1', 'name.en_us' => 'Name 1']]], $this->demoStep->getReceivedBatches(), 'The byte-order mark is not part of the first column name');
         $this->assertSame([['sku' => 'sku', 'name.en_us' => 'name.en-US']], $this->demoStep->getReceivedPropertyNamesInFile());
     }
 
@@ -1623,7 +1651,7 @@ class ProcessNextPendingRunTest extends Unit
 
         // Assert
         $this->assertSame(DataExchangeBusinessTester::STATUS_DONE, $this->findRun($importJobRun->getIdImportJobRunOrFail())->getStatus());
-        $this->assertSame([[2 => ['sku' => 'sku-1', 'name.de_de' => 'Name 1']]], $this->demoStep->getReceivedBatches());
+        $this->assertSame([[1 => ['sku' => 'sku-1', 'name.de_de' => 'Name 1']]], $this->demoStep->getReceivedBatches());
     }
 
     public function testAcceptsAnyWholeNumberForAPlaceholderWhoseValuesAreNumbers(): void
@@ -1637,7 +1665,7 @@ class ProcessNextPendingRunTest extends Unit
 
         // Assert
         $this->assertSame(DataExchangeBusinessTester::STATUS_DONE, $this->findRun($importJobRun->getIdImportJobRunOrFail())->getStatus());
-        $this->assertSame([[2 => ['sku' => 'sku-1', 'name.7' => 'Name 7']]], $this->demoStep->getReceivedBatches(), 'The template lists the numbers in use, any whole number is a valid position');
+        $this->assertSame([[1 => ['sku' => 'sku-1', 'name.7' => 'Name 7']]], $this->demoStep->getReceivedBatches(), 'The template lists the numbers in use, any whole number is a valid position');
     }
 
     public function testRejectsTheFileWhenAPlaceholderWhoseValuesAreNumbersGetsAWord(): void

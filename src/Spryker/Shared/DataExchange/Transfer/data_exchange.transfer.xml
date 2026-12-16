@@ -163,7 +163,6 @@
 
     <transfer name="ImportCsvHeader" strict="true">
         <property name="header" type="string[]" singular="columnName" description="Column names of the header row as written in the file, the byte-order mark removed; empty for a file without a header row."/>
-        <property name="numberOfBlankLinesBeforeHeader" type="int" description="Blank lines before the header row, so the row numbers of the data rows continue from it."/>
     </transfer>
 
     <transfer name="ImportCsvHeaderMap" strict="true">

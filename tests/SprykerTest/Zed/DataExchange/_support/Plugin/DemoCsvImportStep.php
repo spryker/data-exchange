@@ -22,7 +22,7 @@ use Spryker\Zed\DataExchangeExtension\Dependency\Plugin\ImportStepInterface;
  * Records every batch it receives, reports rows whose `sku` starts with `fail-` as errors and throws on rows whose
  * `sku` starts with `throw-`, so tests can assert mapping, counters, error rows, publish events and failure handling.
  *
- * Keeps a lookup cache (`sku` => file row number) the way a real step caches entity lookups, so tests can assert
+ * Keeps a lookup cache (`sku` => data row number) the way a real step caches entity lookups, so tests can assert
  * that the engine empties it between batches.
  */
 class DemoCsvImportStep implements ImportStepInterface, CacheResettableImportStepInterface

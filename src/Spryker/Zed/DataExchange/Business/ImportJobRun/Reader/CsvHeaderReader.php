@@ -22,25 +22,17 @@ class CsvHeaderReader implements CsvHeaderReaderInterface
      */
     public function readHeader($stream): ImportCsvHeaderTransfer
     {
-        $importCsvHeaderTransfer = (new ImportCsvHeaderTransfer())->setNumberOfBlankLinesBeforeHeader(0);
-
         while (!feof($stream)) {
             $rawRow = fgetcsv($stream);
 
-            if ($rawRow === false) {
+            if ($rawRow === false || $rawRow === [null]) {
                 continue;
             }
 
-            if ($rawRow === [null]) {
-                $importCsvHeaderTransfer->setNumberOfBlankLinesBeforeHeader($importCsvHeaderTransfer->getNumberOfBlankLinesBeforeHeaderOrFail() + 1);
-
-                continue;
-            }
-
-            return $importCsvHeaderTransfer->setHeader($this->stripByteOrderMark($rawRow));
+            return (new ImportCsvHeaderTransfer())->setHeader($this->stripByteOrderMark($rawRow));
         }
 
-        return $importCsvHeaderTransfer;
+        return new ImportCsvHeaderTransfer();
     }
 
     /**

@@ -31,8 +31,6 @@ use Throwable;
 
 class ImportJobRunImporter implements ImportJobRunImporterInterface
 {
-    protected const int HEADER_ROW_COUNT = 1;
-
     protected const string ERROR_MESSAGE_COLUMN_COUNT_MISMATCH = 'Column count mismatch: expected %d columns, got %d.';
 
     public function __construct(
@@ -128,9 +126,8 @@ class ImportJobRunImporter implements ImportJobRunImporterInterface
             ->setImportType($schemaPlugin->getType())
             ->setImportJobConfiguration($importJobTransfer->getConfiguration())
             ->setPropertyNamesInFile($importCsvHeaderMapTransfer->getPropertyNamesInFile());
-        $headerRowNumber = $importCsvHeaderTransfer->getNumberOfBlankLinesBeforeHeaderOrFail() + static::HEADER_ROW_COUNT;
 
-        $this->importRows($stream, $importJobRun, $schemaPlugin->getImportSteps(), $importStepRequestTransfer, $importCsvHeaderMapTransfer, $headers, $headerRowNumber, $importResult);
+        $this->importRows($stream, $importJobRun, $schemaPlugin->getImportSteps(), $importStepRequestTransfer, $importCsvHeaderMapTransfer, $headers, $importResult);
 
         return $importResult->setNumberOfProcessedBytes($this->getProcessedBytes($stream));
     }
@@ -147,9 +144,9 @@ class ImportJobRunImporter implements ImportJobRunImporterInterface
         ImportStepRequestTransfer $importStepRequestTransfer,
         ImportCsvHeaderMapTransfer $importCsvHeaderMapTransfer,
         array $headers,
-        int $rowNumber,
         ImportJobRunImportResultTransfer $importResult
     ): void {
+        $rowNumber = 0;
         $batch = [];
         $batchSize = $this->config->getImportCsvBatchSize();
 
