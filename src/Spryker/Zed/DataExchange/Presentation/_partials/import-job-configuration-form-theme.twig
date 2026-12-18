@@ -25,14 +25,16 @@
     <div id="{{ id }}" class="import-job-configuration-field__options">
         {% for child in form %}
             {% set description = choice_descriptions[child.vars.value] ?? null %}
+            {% set isDisabled = child.vars.value in disabled_choices %}
                 <div class="import-job-configuration-option">
-                    <input type="radio"
+                    <input type="{{ multiple ? 'checkbox' : 'radio' }}"
                            id="{{ child.vars.id }}"
                            name="{{ child.vars.full_name }}"
                            value="{{ child.vars.value }}"
                            class="form-check-input"
-                           {% if child.vars.checked %}checked{% endif %}
-                           {% if required %}required{% endif %}
+                           {% if child.vars.checked or isDisabled %}checked{% endif %}
+                           {% if isDisabled %}disabled{% endif %}
+                           {% if required and not multiple %}required{% endif %}
                            {% if not valid %}aria-invalid="true"{% endif %}
                            {% if description %}aria-describedby="{{ child.vars.id }}_description"{% endif %}>
                     <div>

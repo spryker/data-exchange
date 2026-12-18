@@ -49,6 +49,19 @@
         background-color: var(--ins-primary-bg-subtle);
     }
 
+    &:has(.form-check-input:disabled) {
+        --ins-border-color: var(--ins-border-color-translucent);
+        border-style: dashed;
+        background-color: var(--ins-tertiary-bg);
+        color: var(--ins-secondary-color);
+        cursor: not-allowed;
+
+        .form-check-input,
+        .import-job-configuration-option__label {
+            cursor: not-allowed;
+        }
+    }
+
     .form-check-input {
         flex-shrink: 0;
         margin: 0.25rem 0 0;

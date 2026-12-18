@@ -14,6 +14,8 @@ use Spryker\Service\FileSystem\FileSystemServiceInterface;
 use Spryker\Service\UtilDateTime\UtilDateTimeServiceInterface;
 use Spryker\Zed\DataExchange\Communication\Builder\ContentDispositionBuilder;
 use Spryker\Zed\DataExchange\Communication\Builder\ContentDispositionBuilderInterface;
+use Spryker\Zed\DataExchange\Communication\Builder\ImportJobConfigurationValueViewBuilder;
+use Spryker\Zed\DataExchange\Communication\Builder\ImportJobConfigurationValueViewBuilderInterface;
 use Spryker\Zed\DataExchange\Communication\Builder\ImportJobConfigurationViewBuilder;
 use Spryker\Zed\DataExchange\Communication\Builder\ImportJobConfigurationViewBuilderInterface;
 use Spryker\Zed\DataExchange\Communication\Downloader\ImportJobRunFileDownloader;
@@ -104,7 +106,12 @@ class DataExchangeCommunicationFactory extends AbstractCommunicationFactory
 
     public function createImportJobConfigurationViewBuilder(): ImportJobConfigurationViewBuilderInterface
     {
-        return new ImportJobConfigurationViewBuilder($this->getFacade());
+        return new ImportJobConfigurationViewBuilder($this->getFacade(), $this->createImportJobConfigurationValueViewBuilder());
+    }
+
+    public function createImportJobConfigurationValueViewBuilder(): ImportJobConfigurationValueViewBuilderInterface
+    {
+        return new ImportJobConfigurationValueViewBuilder();
     }
 
     public function createContentDispositionBuilder(): ContentDispositionBuilderInterface

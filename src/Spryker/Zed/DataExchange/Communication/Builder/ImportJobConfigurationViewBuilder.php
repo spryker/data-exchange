@@ -11,7 +11,6 @@ namespace Spryker\Zed\DataExchange\Communication\Builder;
 
 use ArrayObject;
 use Generated\Shared\Transfer\DataExchangeStepConfigurationCollectionTransfer;
-use Generated\Shared\Transfer\DataExchangeStepConfigurationTransfer;
 use Generated\Shared\Transfer\ImportJobTransfer;
 use Generated\Shared\Transfer\ImportStepConfigurationConditionsTransfer;
 use Generated\Shared\Transfer\ImportStepConfigurationCriteriaTransfer;
@@ -35,8 +34,10 @@ class ImportJobConfigurationViewBuilder implements ImportJobConfigurationViewBui
 
     protected const string UNDECLARED_CONFIGURATION_NAME_FORMAT = '%s.%s';
 
-    public function __construct(protected DataExchangeFacadeInterface $dataExchangeFacade)
-    {
+    public function __construct(
+        protected DataExchangeFacadeInterface $dataExchangeFacade,
+        protected ImportJobConfigurationValueViewBuilderInterface $importJobConfigurationValueViewBuilder,
+    ) {
     }
 
     /**
@@ -129,10 +130,10 @@ class ImportJobConfigurationViewBuilder implements ImportJobConfigurationViewBui
 
         foreach ($dataExchangeStepConfigurationCollectionTransfer->getConfigurations() as $dataExchangeStepConfigurationTransfer) {
             $configurationKey = $dataExchangeStepConfigurationTransfer->getConfigurationKeyOrFail();
-            $configurationViews[] = $this->buildConfigurationView(
+            $configurationViews[] = $this->importJobConfigurationValueViewBuilder->buildDeclaredConfigurationView(
                 (string)$dataExchangeStepConfigurationCollectionTransfer->getStepName(),
                 $dataExchangeStepConfigurationTransfer,
-                $this->findStoredValue($stepConfiguration, $configurationKey),
+                $stepConfiguration[$configurationKey] ?? null,
             );
             unset($stepConfiguration[$configurationKey]);
         }
@@ -154,39 +155,6 @@ class ImportJobConfigurationViewBuilder implements ImportJobConfigurationViewBui
     }
 
     /**
-     * @return array<string, string|null>
-     */
-    protected function buildConfigurationView(
-        string $stepName,
-        DataExchangeStepConfigurationTransfer $dataExchangeStepConfigurationTransfer,
-        ?string $storedConfigurationValue
-    ): array {
-        $configurationName = (string)$dataExchangeStepConfigurationTransfer->getConfigurationName();
-
-        foreach ($dataExchangeStepConfigurationTransfer->getConfigurationOptions() as $dataExchangeStepConfigurationOptionTransfer) {
-            if ($dataExchangeStepConfigurationOptionTransfer->getValue() === $storedConfigurationValue) {
-                return $this->createConfigurationView(
-                    $stepName,
-                    $configurationName,
-                    $storedConfigurationValue,
-                    $dataExchangeStepConfigurationOptionTransfer->getLabel(),
-                    $dataExchangeStepConfigurationOptionTransfer->getDescription(),
-                );
-            }
-        }
-
-        return $this->createConfigurationView($stepName, $configurationName, $storedConfigurationValue, null, null);
-    }
-
-    /**
-     * @param array<string, mixed> $stepConfiguration
-     */
-    protected function findStoredValue(array $stepConfiguration, string $configurationKey): ?string
-    {
-        return $this->convertToDisplayValue($stepConfiguration[$configurationKey] ?? null);
-    }
-
-    /**
      * @param array<string, mixed> $stepConfiguration
      *
      * @return array<int, array<string, string|null>>
@@ -196,35 +164,13 @@ class ImportJobConfigurationViewBuilder implements ImportJobConfigurationViewBui
         $configurationViews = [];
 
         foreach ($stepConfiguration as $configurationKey => $storedConfigurationValue) {
-            $configurationViews[] = $this->createConfigurationView(
-                '',
+            $configurationViews[] = $this->importJobConfigurationValueViewBuilder->buildUndeclaredConfigurationView(
                 sprintf(static::UNDECLARED_CONFIGURATION_NAME_FORMAT, $stepKey, $configurationKey),
-                $this->convertToDisplayValue($storedConfigurationValue),
-                null,
-                null,
+                $storedConfigurationValue,
             );
         }
 
         return $configurationViews;
-    }
-
-    protected function convertToDisplayValue(mixed $storedConfigurationValue): ?string
-    {
-        return is_scalar($storedConfigurationValue) ? (string)$storedConfigurationValue : null;
-    }
-
-    /**
-     * @return array<string, string|null>
-     */
-    protected function createConfigurationView(string $stepName, string $configurationName, ?string $value, ?string $label, ?string $description): array
-    {
-        return [
-            static::VIEW_KEY_STEP_NAME => $stepName,
-            static::VIEW_KEY_CONFIGURATION_NAME => $configurationName,
-            static::VIEW_KEY_VALUE => $value,
-            static::VIEW_KEY_LABEL => $label,
-            static::VIEW_KEY_DESCRIPTION => $description,
-        ];
     }
 
     protected function createImportStepConfigurationCriteria(string $importType): ImportStepConfigurationCriteriaTransfer

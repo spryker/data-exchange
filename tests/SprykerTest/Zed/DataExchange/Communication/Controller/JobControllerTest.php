@@ -21,6 +21,7 @@ use Spryker\Zed\DataExchange\DataExchangeDependencyProvider;
 use SprykerTest\Zed\DataExchange\DataExchangeCommunicationTester;
 use SprykerTest\Zed\DataExchange\Plugin\DemoCsvImportSchemaPlugin;
 use SprykerTest\Zed\DataExchange\Plugin\DemoFormatConfigurationImportStep;
+use SprykerTest\Zed\DataExchange\Plugin\DemoMultiselectConfigurationImportStep;
 use SprykerTest\Zed\DataExchange\Plugin\DemoPlainImportStep;
 use Symfony\Component\Form\Extension\HttpFoundation\HttpFoundationExtension;
 use Symfony\Component\Form\Extension\Validator\ValidatorExtension;
@@ -247,6 +248,36 @@ class JobControllerTest extends Unit
         $this->assertInstanceOf(RedirectResponse::class, $response);
         $this->assertSame(
             [DemoFormatConfigurationImportStep::STEP_KEY => [DemoFormatConfigurationImportStep::CONFIGURATION_KEY => DemoFormatConfigurationImportStep::OPTION_VALUE_SECOND]],
+            $this->findImportJobByName($jobName)?->getConfiguration(),
+        );
+    }
+
+    public function testCreateActionPassesTheDisabledOptionsToTheField(): void
+    {
+        // Arrange
+        $this->registerSchemaPlugin([new DemoMultiselectConfigurationImportStep(false, true)]);
+
+        // Act
+        $viewData = $this->createJobController()->createAction(new Request());
+
+        // Assert
+        $fieldView = $this->getConfigurationFormView($viewData)[DemoMultiselectConfigurationImportStep::STEP_KEY][DemoMultiselectConfigurationImportStep::CONFIGURATION_KEY];
+        $this->assertSame([DemoMultiselectConfigurationImportStep::OPTION_VALUE_DISABLED], $fieldView->vars['disabled_choices']);
+    }
+
+    public function testCreateActionStoresAnEmptyListWhenNoOptionOfAnOptionalMultiselectIsChecked(): void
+    {
+        // Arrange
+        $this->registerSchemaPlugin([new DemoMultiselectConfigurationImportStep(false)]);
+        $jobName = 'Empty multiselect job ' . uniqid();
+
+        // Act
+        $response = $this->createJobController()->createAction($this->createSubmitRequest($jobName, []));
+
+        // Assert
+        $this->assertInstanceOf(RedirectResponse::class, $response);
+        $this->assertSame(
+            [DemoMultiselectConfigurationImportStep::STEP_KEY => [DemoMultiselectConfigurationImportStep::CONFIGURATION_KEY => []]],
             $this->findImportJobByName($jobName)?->getConfiguration(),
         );
     }

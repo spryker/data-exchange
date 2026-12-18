@@ -39,7 +39,13 @@ class ImportStepConfigurationReader implements ImportStepConfigurationReaderInte
                 continue;
             }
 
-            $importStepConfigurationCollectionTransfer->addDataExchangeStepConfigurationCollection($importStep->getStepConfiguration());
+            $dataExchangeStepConfigurationCollectionTransfer = $importStep->getStepConfiguration();
+
+            if ($dataExchangeStepConfigurationCollectionTransfer->getConfigurations()->count() === 0) {
+                continue;
+            }
+
+            $importStepConfigurationCollectionTransfer->addDataExchangeStepConfigurationCollection($dataExchangeStepConfigurationCollectionTransfer);
         }
 
         return $importStepConfigurationCollectionTransfer;

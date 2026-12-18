@@ -19,6 +19,10 @@ class ImportJobConfigurationValueValidator implements ImportJobConfigurationValu
 
     protected const string ERROR_MESSAGE_VALUE_NOT_ALLOWED = 'Value "%s" is not allowed for configuration "%s".';
 
+    protected const string ERROR_MESSAGE_VALUE_NOT_A_LIST = 'Configuration "%s" must be a list of option values.';
+
+    protected const string ERROR_MESSAGE_DUPLICATE_VALUE = 'Value "%s" is selected more than once for configuration "%s".';
+
     /**
      * @param array<string, mixed> $importJobConfiguration
      * @param array<string, array<string, \Generated\Shared\Transfer\DataExchangeStepConfigurationTransfer>> $dataExchangeStepConfigurationTransfers
@@ -88,18 +92,46 @@ class ImportJobConfigurationValueValidator implements ImportJobConfigurationValu
             return $this->findMissingRequiredValueError($configurationIdentifier, $dataExchangeStepConfigurationTransfer, $isMissingRequiredConfigurationAllowed);
         }
 
+        if ($dataExchangeStepConfigurationTransfer->getConfigurationType() === ConfigurableDataExchangeStepInterface::CONFIGURATION_TYPE_MULTISELECT) {
+            return $this->validateMultiselectValue($configurationValue, $configurationIdentifier, $dataExchangeStepConfigurationTransfer);
+        }
+
         if ($this->isValueAllowed($configurationValue, $dataExchangeStepConfigurationTransfer)) {
             return null;
         }
 
-        return $this->createErrorTransfer(
-            sprintf(static::ERROR_MESSAGE_VALUE_NOT_ALLOWED, is_scalar($configurationValue) ? $configurationValue : gettype($configurationValue), $configurationIdentifier),
-        );
+        return $this->createValueNotAllowedErrorTransfer($configurationValue, $configurationIdentifier);
+    }
+
+    protected function validateMultiselectValue(
+        mixed $configurationValue,
+        string $configurationIdentifier,
+        DataExchangeStepConfigurationTransfer $dataExchangeStepConfigurationTransfer
+    ): ?ErrorTransfer {
+        if (!is_array($configurationValue) || !array_is_list($configurationValue)) {
+            return $this->createErrorTransfer(sprintf(static::ERROR_MESSAGE_VALUE_NOT_A_LIST, $configurationIdentifier));
+        }
+
+        $selectedValues = [];
+
+        foreach ($configurationValue as $selectedValue) {
+            if (!is_string($selectedValue) || !$this->isConfigurationOption($selectedValue, $dataExchangeStepConfigurationTransfer)) {
+                return $this->createValueNotAllowedErrorTransfer($selectedValue, $configurationIdentifier);
+            }
+
+            if (isset($selectedValues[$selectedValue])) {
+                return $this->createErrorTransfer(sprintf(static::ERROR_MESSAGE_DUPLICATE_VALUE, $selectedValue, $configurationIdentifier));
+            }
+
+            $selectedValues[$selectedValue] = true;
+        }
+
+        return null;
     }
 
     protected function isValueEmpty(mixed $configurationValue): bool
     {
-        return $configurationValue === null || $configurationValue === '';
+        return $configurationValue === null || $configurationValue === '' || $configurationValue === [];
     }
 
     protected function findMissingRequiredValueError(
@@ -136,6 +168,13 @@ class ImportJobConfigurationValueValidator implements ImportJobConfigurationValu
         }
 
         return false;
+    }
+
+    protected function createValueNotAllowedErrorTransfer(mixed $configurationValue, string $configurationIdentifier): ErrorTransfer
+    {
+        return $this->createErrorTransfer(
+            sprintf(static::ERROR_MESSAGE_VALUE_NOT_ALLOWED, is_scalar($configurationValue) ? $configurationValue : gettype($configurationValue), $configurationIdentifier),
+        );
     }
 
     protected function createErrorTransfer(string $message): ErrorTransfer

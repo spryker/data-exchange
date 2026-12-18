@@ -80,3 +80,4 @@ View,View
 "The original file of import run %id% could not be read. Try again later.","The original file of import run %id% could not be read. Try again later."
 "The export file could not be stored. Please check the file system configuration.","The export file could not be stored. Please check the file system configuration."
 "The export file could not be read. Please check the file system configuration.","The export file could not be read. Please check the file system configuration."
+None,None

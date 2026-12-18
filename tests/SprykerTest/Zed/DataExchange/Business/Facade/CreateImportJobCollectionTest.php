@@ -19,6 +19,7 @@ use Spryker\Zed\DataExchange\DataExchangeDependencyProvider;
 use SprykerTest\Zed\DataExchange\DataExchangeBusinessTester;
 use SprykerTest\Zed\DataExchange\Plugin\DemoCsvImportSchemaPlugin;
 use SprykerTest\Zed\DataExchange\Plugin\DemoFormatConfigurationImportStep;
+use SprykerTest\Zed\DataExchange\Plugin\DemoMultiselectConfigurationImportStep;
 
 /**
  * Auto-generated group annotations
@@ -294,6 +295,106 @@ class CreateImportJobCollectionTest extends Unit
         // Assert
         $this->assertCount(0, $importJobCollectionResponseTransfer->getImportJobs());
         $this->assertSame('Step "prices" has no configuration for this job type.', $importJobCollectionResponseTransfer->getErrors()->offsetGet(0)->getMessage());
+    }
+
+    public function testPersistsAMultiselectConfigurationAsAList(): void
+    {
+        // Arrange
+        $this->registerMultiselectSchemaPlugin();
+        $importJobConfiguration = [
+            DemoMultiselectConfigurationImportStep::STEP_KEY => [DemoMultiselectConfigurationImportStep::CONFIGURATION_KEY => [DemoMultiselectConfigurationImportStep::OPTION_VALUE_SECOND]],
+        ];
+
+        // Act
+        $importJobCollectionResponseTransfer = $this->tester->getFacade()->createImportJobCollection(
+            $this->createImportJobCollectionRequest('Multiselect Job ' . uniqid(), $importJobConfiguration),
+        );
+
+        // Assert
+        $this->assertCount(0, $importJobCollectionResponseTransfer->getErrors());
+        $idImportJob = $importJobCollectionResponseTransfer->getImportJobs()->getIterator()->current()->getIdImportJobOrFail();
+        $this->assertSame($importJobConfiguration, $this->findImportJob($idImportJob)->getConfiguration());
+    }
+
+    public function testPersistsAnEmptyListOfAnOptionalMultiselectConfiguration(): void
+    {
+        // Arrange
+        $this->registerMultiselectSchemaPlugin(false);
+        $importJobConfiguration = [
+            DemoMultiselectConfigurationImportStep::STEP_KEY => [DemoMultiselectConfigurationImportStep::CONFIGURATION_KEY => []],
+        ];
+
+        // Act
+        $importJobCollectionResponseTransfer = $this->tester->getFacade()->createImportJobCollection(
+            $this->createImportJobCollectionRequest('Empty Multiselect Job ' . uniqid(), $importJobConfiguration),
+        );
+
+        // Assert
+        $this->assertCount(0, $importJobCollectionResponseTransfer->getErrors());
+        $idImportJob = $importJobCollectionResponseTransfer->getImportJobs()->getIterator()->current()->getIdImportJobOrFail();
+        $this->assertSame($importJobConfiguration, $this->findImportJob($idImportJob)->getConfiguration());
+    }
+
+    /**
+     * @dataProvider invalidMultiselectConfigurationDataProvider
+     */
+    public function testReportsAnInvalidMultiselectValueAndPersistsNothing(mixed $configurationValue, string $expectedMessage): void
+    {
+        // Arrange
+        $this->registerMultiselectSchemaPlugin();
+        $name = 'Invalid Multiselect Job ' . uniqid();
+
+        // Act
+        $importJobCollectionResponseTransfer = $this->tester->getFacade()->createImportJobCollection(
+            $this->createImportJobCollectionRequest($name, [DemoMultiselectConfigurationImportStep::STEP_KEY => [DemoMultiselectConfigurationImportStep::CONFIGURATION_KEY => $configurationValue]]),
+        );
+
+        // Assert
+        $this->assertCount(0, $importJobCollectionResponseTransfer->getImportJobs());
+        $this->assertCount(1, $importJobCollectionResponseTransfer->getErrors());
+        $this->assertSame($expectedMessage, $importJobCollectionResponseTransfer->getErrors()->offsetGet(0)->getMessage());
+        $this->assertSame(0, SpyImportJobQuery::create()->filterByName($name)->count());
+    }
+
+    /**
+     * @return array<string, array<mixed>>
+     */
+    public function invalidMultiselectConfigurationDataProvider(): array
+    {
+        return [
+            'value not among the options' => [
+                [DemoMultiselectConfigurationImportStep::OPTION_VALUE_FIRST, 'third-role'],
+                'Value "third-role" is not allowed for configuration "demo_roles.demo_role_names".',
+            ],
+            'a single string instead of a list' => [
+                DemoMultiselectConfigurationImportStep::OPTION_VALUE_FIRST,
+                'Configuration "demo_roles.demo_role_names" must be a list of option values.',
+            ],
+            'an object instead of a list' => [
+                ['role' => DemoMultiselectConfigurationImportStep::OPTION_VALUE_FIRST],
+                'Configuration "demo_roles.demo_role_names" must be a list of option values.',
+            ],
+            'an option selected twice' => [
+                [DemoMultiselectConfigurationImportStep::OPTION_VALUE_SECOND, DemoMultiselectConfigurationImportStep::OPTION_VALUE_FIRST, DemoMultiselectConfigurationImportStep::OPTION_VALUE_SECOND],
+                'Value "second-role" is selected more than once for configuration "demo_roles.demo_role_names".',
+            ],
+            'a list item that is not a string' => [
+                [1],
+                'Value "1" is not allowed for configuration "demo_roles.demo_role_names".',
+            ],
+            'an empty list of a required configuration' => [
+                [],
+                'Configuration "demo_roles.demo_role_names" is required.',
+            ],
+        ];
+    }
+
+    protected function registerMultiselectSchemaPlugin(bool $isConfigurationRequired = true): void
+    {
+        $this->tester->setDependency(
+            DataExchangeDependencyProvider::PLUGINS_IMPORT_SCHEMA,
+            [new DemoCsvImportSchemaPlugin([new DemoMultiselectConfigurationImportStep($isConfigurationRequired)])],
+        );
     }
 
     protected function registerSchemaPluginWithOptionalConfiguration(): void

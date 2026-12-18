@@ -229,6 +229,7 @@
         <property name="configurationType" type="string"/>
         <property name="isConfigurationRequired" type="bool"/>
         <property name="defaultConfigurationOption" type="DataExchangeStepConfigurationOption"/>
+        <property name="defaultConfigurationValues" type="string[]" singular="defaultConfigurationValue"/>
         <property name="configurationOptions" type="DataExchangeStepConfigurationOption[]" singular="configurationOption"/>
         <property name="optionsDataSourceUrl" type="string" description="For configurationType autocomplete: URL of a select2 suggest endpoint ({results: [{id, text}]}) the Back Office searches the value with."/>
     </transfer>
@@ -237,6 +238,7 @@
         <property name="value" type="string"/>
         <property name="label" type="string"/>
         <property name="description" type="string"/>
+        <property name="isDisabled" type="bool"/>
     </transfer>
 
     <transfer name="ImportStepResponse" strict="true">

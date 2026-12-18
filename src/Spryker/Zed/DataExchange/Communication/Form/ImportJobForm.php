@@ -198,7 +198,9 @@ class ImportJobForm extends AbstractType
             'help' => $configurationField[static::CONFIGURATION_FIELD_HELP],
             'required' => $configurationField[static::CONFIGURATION_FIELD_IS_REQUIRED],
             'choices' => $configurationField[static::CONFIGURATION_FIELD_CHOICES],
+            'multiple' => $configurationField[static::CONFIGURATION_FIELD_TYPE] === ConfigurableDataExchangeStepInterface::CONFIGURATION_TYPE_MULTISELECT,
             ImportJobConfigurationChoiceType::OPTION_CHOICE_DESCRIPTIONS => $configurationField[ImportJobConfigurationChoiceType::OPTION_CHOICE_DESCRIPTIONS],
+            ImportJobConfigurationChoiceType::OPTION_DISABLED_CHOICES => $configurationField[ImportJobConfigurationChoiceType::OPTION_DISABLED_CHOICES],
         ]);
     }
 

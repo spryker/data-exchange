@@ -80,3 +80,4 @@ View,Ansicht
 "The original file of import run %id% could not be read. Try again later.","Die Originaldatei des Import-Durchlaufs %id% konnte nicht gelesen werden. Versuchen Sie es später erneut."
 "The export file could not be stored. Please check the file system configuration.","Die Exportdatei konnte nicht gespeichert werden. Bitte prüfen Sie die Dateisystem-Konfiguration."
 "The export file could not be read. Please check the file system configuration.","Die Exportdatei konnte nicht gelesen werden. Bitte prüfen Sie die Dateisystem-Konfiguration."
+None,Keine

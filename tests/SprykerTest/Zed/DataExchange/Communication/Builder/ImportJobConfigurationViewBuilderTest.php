@@ -18,6 +18,7 @@ use Spryker\Zed\DataExchange\DataExchangeDependencyProvider;
 use SprykerTest\Zed\DataExchange\DataExchangeCommunicationTester;
 use SprykerTest\Zed\DataExchange\Plugin\DemoCsvImportSchemaPlugin;
 use SprykerTest\Zed\DataExchange\Plugin\DemoFormatConfigurationImportStep;
+use SprykerTest\Zed\DataExchange\Plugin\DemoMultiselectConfigurationImportStep;
 use SprykerTest\Zed\DataExchange\Plugin\DemoPlainImportStep;
 
 /**
@@ -70,10 +71,36 @@ class ImportJobConfigurationViewBuilderTest extends Unit
         $this->assertSame($this->tester->buildDemoFormatConfigurationViews(static::VALUE_NOT_AN_OPTION, null, null), $configurationViews);
     }
 
-    public function testBuildShowsANullValueWhenTheStoredValueIsNotScalar(): void
+    public function testBuildShowsAStoredListOfAConfigurationThatIsNotAMultiselectAsJoinedValues(): void
     {
         // Arrange
-        $importJobTransfer = $this->createImportJobTransfer([DemoFormatConfigurationImportStep::STEP_KEY => [DemoFormatConfigurationImportStep::CONFIGURATION_KEY => [DemoFormatConfigurationImportStep::OPTION_VALUE_FIRST]]]);
+        $storedValues = [DemoFormatConfigurationImportStep::OPTION_VALUE_FIRST, DemoFormatConfigurationImportStep::OPTION_VALUE_SECOND];
+        $importJobTransfer = $this->createImportJobTransfer([DemoFormatConfigurationImportStep::STEP_KEY => [DemoFormatConfigurationImportStep::CONFIGURATION_KEY => $storedValues]]);
+
+        // Act
+        $configurationViews = $this->createConfigurableImportJobConfigurationViewBuilder()->build($importJobTransfer);
+
+        // Assert
+        $this->assertSame('first, second', $configurationViews[0][ImportJobConfigurationViewBuilder::VIEW_KEY_VALUE]);
+        $this->assertNull($configurationViews[0][ImportJobConfigurationViewBuilder::VIEW_KEY_LABEL]);
+    }
+
+    public function testBuildShowsAStoredListOfAnUndeclaredConfigurationAsJoinedValues(): void
+    {
+        // Arrange
+        $importJobTransfer = $this->createImportJobTransfer([static::STEP_KEY_UNDECLARED => [static::CONFIGURATION_KEY_UNDECLARED => ['Administrator', 'Buyer']]]);
+
+        // Act
+        $configurationViews = $this->createImportJobConfigurationViewBuilder([new DemoPlainImportStep()])->build($importJobTransfer);
+
+        // Assert
+        $this->assertSame('Administrator, Buyer', $configurationViews[0][ImportJobConfigurationViewBuilder::VIEW_KEY_VALUE]);
+    }
+
+    public function testBuildShowsANullValueWhenTheStoredValueIsNeitherScalarNorAListOfScalars(): void
+    {
+        // Arrange
+        $importJobTransfer = $this->createImportJobTransfer([DemoFormatConfigurationImportStep::STEP_KEY => [DemoFormatConfigurationImportStep::CONFIGURATION_KEY => ['format' => DemoFormatConfigurationImportStep::OPTION_VALUE_FIRST]]]);
 
         // Act
         $configurationViews = $this->createConfigurableImportJobConfigurationViewBuilder()->build($importJobTransfer);
@@ -135,6 +162,74 @@ class ImportJobConfigurationViewBuilderTest extends Unit
                 ImportJobConfigurationViewBuilder::VIEW_KEY_DESCRIPTION => null,
             ]],
         ]], $sectionViews);
+    }
+
+    public function testBuildShowsTheLabelsOfTheStoredMultiselectOptions(): void
+    {
+        // Arrange
+        $storedValues = [DemoMultiselectConfigurationImportStep::OPTION_VALUE_SECOND, DemoMultiselectConfigurationImportStep::OPTION_VALUE_FIRST];
+        $importJobTransfer = $this->createImportJobTransfer([
+            DemoMultiselectConfigurationImportStep::STEP_KEY => [DemoMultiselectConfigurationImportStep::CONFIGURATION_KEY => $storedValues],
+        ]);
+
+        // Act
+        $configurationViews = $this->createImportJobConfigurationViewBuilder([new DemoMultiselectConfigurationImportStep()])->build($importJobTransfer);
+
+        // Assert
+        $this->assertCount(1, $configurationViews);
+        $this->assertSame('second-role, first-role', $configurationViews[0][ImportJobConfigurationViewBuilder::VIEW_KEY_VALUE]);
+        $this->assertSame('Second role, First role', $configurationViews[0][ImportJobConfigurationViewBuilder::VIEW_KEY_LABEL]);
+    }
+
+    public function testBuildMarksAStoredMultiselectValueThatMatchesNoOptionAsNoLongerAvailable(): void
+    {
+        // Arrange
+        $storedValues = [DemoMultiselectConfigurationImportStep::OPTION_VALUE_FIRST, static::VALUE_NOT_AN_OPTION];
+        $importJobTransfer = $this->createImportJobTransfer([
+            DemoMultiselectConfigurationImportStep::STEP_KEY => [DemoMultiselectConfigurationImportStep::CONFIGURATION_KEY => $storedValues],
+        ]);
+
+        // Act
+        $configurationViews = $this->createImportJobConfigurationViewBuilder([new DemoMultiselectConfigurationImportStep()])->build($importJobTransfer);
+
+        // Assert
+        $this->assertSame('First role, not-an-option (no longer available)', $configurationViews[0][ImportJobConfigurationViewBuilder::VIEW_KEY_LABEL]);
+    }
+
+    public function testBuildShowsNoneForAStoredEmptyMultiselectValue(): void
+    {
+        // Arrange
+        $importJobTransfer = $this->createImportJobTransfer([
+            DemoMultiselectConfigurationImportStep::STEP_KEY => [DemoMultiselectConfigurationImportStep::CONFIGURATION_KEY => []],
+        ]);
+
+        // Act
+        $configurationViews = $this->createImportJobConfigurationViewBuilder([new DemoMultiselectConfigurationImportStep(false)])->build($importJobTransfer);
+
+        // Assert
+        $this->assertSame('', $configurationViews[0][ImportJobConfigurationViewBuilder::VIEW_KEY_VALUE]);
+        $this->assertSame('None', $configurationViews[0][ImportJobConfigurationViewBuilder::VIEW_KEY_LABEL]);
+    }
+
+    public function testBuildShowsADisabledMultiselectOptionFirstAndOnceWhetherItIsStoredOrNot(): void
+    {
+        // Arrange
+        $storedValues = [DemoMultiselectConfigurationImportStep::OPTION_VALUE_SECOND, DemoMultiselectConfigurationImportStep::OPTION_VALUE_DISABLED];
+        $importJobTransfer = $this->createImportJobTransfer([
+            DemoMultiselectConfigurationImportStep::STEP_KEY => [DemoMultiselectConfigurationImportStep::CONFIGURATION_KEY => $storedValues],
+        ]);
+        $emptyImportJobTransfer = $this->createImportJobTransfer([
+            DemoMultiselectConfigurationImportStep::STEP_KEY => [DemoMultiselectConfigurationImportStep::CONFIGURATION_KEY => []],
+        ]);
+        $importJobConfigurationViewBuilder = $this->createImportJobConfigurationViewBuilder([new DemoMultiselectConfigurationImportStep(false, true)]);
+
+        // Act
+        $configurationViews = $importJobConfigurationViewBuilder->build($importJobTransfer);
+        $emptyConfigurationViews = $importJobConfigurationViewBuilder->build($emptyImportJobTransfer);
+
+        // Assert
+        $this->assertSame('Disabled role, Second role', $configurationViews[0][ImportJobConfigurationViewBuilder::VIEW_KEY_LABEL]);
+        $this->assertSame('Disabled role', $emptyConfigurationViews[0][ImportJobConfigurationViewBuilder::VIEW_KEY_LABEL]);
     }
 
     protected function createConfigurableImportJobConfigurationViewBuilder(): ImportJobConfigurationViewBuilderInterface

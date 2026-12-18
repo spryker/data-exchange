@@ -43,13 +43,17 @@ interface DataExchangeFacadeInterface
      *   or is used by an earlier job of the same request.
      * - Populates the job definition from the matching schema plugin `\Spryker\Zed\DataExchangeExtension\Dependency\Plugin\ImportSchemaPluginInterface` if not provided.
      * - Reports an error and skips the job when no schema plugin is registered for its type.
-     * - Removes configuration values that are `null` or `''`: an empty value means the configuration is not set.
+     * - Removes configuration values that are `null` or `''`: such a value means the configuration is not set.
+     * - Keeps an empty list `[]`: it means that no option of a `ConfigurableDataExchangeStepInterface::CONFIGURATION_TYPE_MULTISELECT`
+     *   configuration is selected. A required configuration rejects it as missing.
      * - Validates `ImportJobTransfer.configuration` (`{stepKey: {configurationKey: value}}`) against the configurations of the type's
      *   `\Spryker\Zed\DataExchangeExtension\Dependency\Plugin\ConfigurableDataExchangeStepInterface` import steps.
      * - Reports an error and skips the job when a step key or configuration key is unknown, a step value is not an object,
      *   a required configuration is missing or empty, or a value is not allowed.
      * - Accepts a missing or empty required configuration when `ImportJobCollectionRequestTransfer.isMissingRequiredConfigurationAllowed` is true.
      * - Accepts any string value for a `ConfigurableDataExchangeStepInterface::CONFIGURATION_TYPE_AUTOCOMPLETE` configuration.
+     * - Accepts a value of a `ConfigurableDataExchangeStepInterface::CONFIGURATION_TYPE_MULTISELECT` configuration only when it is
+     *   a list of strings, each of them is one of the configuration options, and none of them is repeated.
      * - Accepts a value of any other configuration type only when it is one of the configuration options.
      * - Never fills in defaults.
      * - Stores an empty configuration as `NULL`.
@@ -164,6 +168,7 @@ interface DataExchangeFacadeInterface
      * - Requires `ImportStepConfigurationCriteriaTransfer.importStepConfigurationConditions.importType`.
      * - Collects `getStepConfiguration()` of every import step of the type implementing
      *   `\Spryker\Zed\DataExchangeExtension\Dependency\Plugin\ConfigurableDataExchangeStepInterface`, in step order.
+     * - Skips a step whose configuration collection has no configurations.
      * - Returns an empty collection when no import schema plugin is registered for the type or the type has no configurable steps.
      *
      * @api

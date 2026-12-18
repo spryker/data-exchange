@@ -17,6 +17,7 @@ use Generated\Shared\Transfer\ImportStepConfigurationCriteriaTransfer;
 use Spryker\Zed\DataExchange\Business\DataExchangeFacadeInterface;
 use Spryker\Zed\DataExchange\Communication\Form\ImportJobForm;
 use Spryker\Zed\DataExchange\Communication\Form\Type\ImportJobConfigurationChoiceType;
+use Spryker\Zed\DataExchangeExtension\Dependency\Plugin\ConfigurableDataExchangeStepInterface;
 
 class ImportJobFormDataProvider
 {
@@ -76,7 +77,7 @@ class ImportJobFormDataProvider
     }
 
     /**
-     * @return array<string, array<string, string>>
+     * @return array<string, array<string, array<string>|string>>
      */
     protected function getDefaultConfiguration(string $importType): array
     {
@@ -84,18 +85,31 @@ class ImportJobFormDataProvider
 
         foreach ($this->getDataExchangeStepConfigurationCollections($importType) as $dataExchangeStepConfigurationCollectionTransfer) {
             foreach ($dataExchangeStepConfigurationCollectionTransfer->getConfigurations() as $dataExchangeStepConfigurationTransfer) {
-                $defaultDataExchangeStepConfigurationOptionTransfer = $dataExchangeStepConfigurationTransfer->getDefaultConfigurationOption();
+                $defaultValue = $this->findDefaultValue($dataExchangeStepConfigurationTransfer);
 
-                if ($defaultDataExchangeStepConfigurationOptionTransfer === null) {
+                if ($defaultValue === null) {
                     continue;
                 }
 
-                $defaultConfiguration[$dataExchangeStepConfigurationCollectionTransfer->getStepKeyOrFail()][$dataExchangeStepConfigurationTransfer->getConfigurationKeyOrFail()]
-                    = $defaultDataExchangeStepConfigurationOptionTransfer->getValueOrFail();
+                $defaultConfiguration[$dataExchangeStepConfigurationCollectionTransfer->getStepKeyOrFail()][$dataExchangeStepConfigurationTransfer->getConfigurationKeyOrFail()] = $defaultValue;
             }
         }
 
         return $defaultConfiguration;
+    }
+
+    /**
+     * @return array<string>|string|null
+     */
+    protected function findDefaultValue(DataExchangeStepConfigurationTransfer $dataExchangeStepConfigurationTransfer): array|string|null
+    {
+        if ($dataExchangeStepConfigurationTransfer->getConfigurationType() === ConfigurableDataExchangeStepInterface::CONFIGURATION_TYPE_MULTISELECT) {
+            $defaultValues = $dataExchangeStepConfigurationTransfer->getDefaultConfigurationValues();
+
+            return $defaultValues === [] ? null : $defaultValues;
+        }
+
+        return $dataExchangeStepConfigurationTransfer->getDefaultConfigurationOption()?->getValueOrFail();
     }
 
     /**
@@ -129,6 +143,7 @@ class ImportJobFormDataProvider
     {
         $choices = [];
         $choiceDescriptions = [];
+        $disabledChoices = [];
 
         foreach ($dataExchangeStepConfigurationTransfer->getConfigurationOptions() as $dataExchangeStepConfigurationOptionTransfer) {
             $value = $dataExchangeStepConfigurationOptionTransfer->getValueOrFail();
@@ -136,6 +151,10 @@ class ImportJobFormDataProvider
 
             if ($dataExchangeStepConfigurationOptionTransfer->getDescription() !== null) {
                 $choiceDescriptions[$value] = $dataExchangeStepConfigurationOptionTransfer->getDescription();
+            }
+
+            if ($dataExchangeStepConfigurationOptionTransfer->getIsDisabled()) {
+                $disabledChoices[] = $value;
             }
         }
 
@@ -154,6 +173,7 @@ class ImportJobFormDataProvider
             ImportJobForm::CONFIGURATION_FIELD_TYPE => $dataExchangeStepConfigurationTransfer->getConfigurationType(),
             ImportJobForm::CONFIGURATION_FIELD_OPTIONS_DATA_SOURCE_URL => $dataExchangeStepConfigurationTransfer->getOptionsDataSourceUrl(),
             ImportJobConfigurationChoiceType::OPTION_CHOICE_DESCRIPTIONS => $choiceDescriptions,
+            ImportJobConfigurationChoiceType::OPTION_DISABLED_CHOICES => $disabledChoices,
         ];
     }
 
